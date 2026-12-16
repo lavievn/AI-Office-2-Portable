@@ -1,0 +1,22 @@
+node_modules/
+data/*
+!data/.gitkeep
+.env
+.env.*
+!.env.example
+*.log
+*.db
+*.db-wal
+*.db-shm
+workspaces/test-*
+.DS_Store
+Thumbs.db
+
+viewer-dist/
+.viewer-publish/
+
+.viewer-daemon.lock
+
+# Isolated verification output and local test dependencies
+.verify/
+.worktrees/

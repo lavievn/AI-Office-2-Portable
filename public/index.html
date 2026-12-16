@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<link rel="icon" href="data:,">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Office 2.0 — Control Dashboard</title>
+  <link rel="stylesheet" href="/css/dashboard.css?v=quota-reset-1" />
+  <link rel="stylesheet" href="/css/hub-language.css" />
+  <script type="module" src="/js/hub-language.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>AI Office 2.0</h1>
+        <div class="sub">Local-First Multi-Agent Workspace</div>
+        <button class="office-language" type="button" translate="no" aria-label="Switch language">VI / EN</button>
+      </div>
+
+      <button class="nav-btn active" data-view="overview">
+        <span>Overview</span>
+        <span class="nav-pill" id="pill-running">0</span>
+      </button>
+      <a class="nav-btn" href="/communication"><span>Communication Hub</span><span class="nav-pill">Live</span></a>
+      <button class="nav-btn" data-view="projects">
+        <span>Projects</span>
+        <span class="nav-pill" id="pill-projects">0</span>
+      </button>
+      <button class="nav-btn" data-view="agents">
+        <span>Agents</span>
+        <span class="nav-pill" id="pill-agents">0</span>
+      </button>
+      <button class="nav-btn" data-view="tasks">
+        <span>Tasks</span>
+        <span class="nav-pill" id="pill-tasks">0</span>
+      </button>
+      <button class="nav-btn" data-view="settings">
+        <span>Settings &amp; Providers</span>
+        <span class="nav-pill" id="pill-providers">-</span>
+      </button>
+
+      <div class="sidebar-footer">
+        <a class="nav-btn" href="/3d" target="_blank" rel="noopener">
+          <span>3D Virtual Office</span>
+          <span class="nav-pill">3D ↗</span>
+        </a>
+        <div class="ws-status" id="ws-status">
+          <span class="dot"></span>
+          <span>Connecting…</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="perm-container"></div>
+      <div id="view-overview" class="view"></div>
+      <div id="view-projects" class="view hidden"></div>
+      <div id="view-agents" class="view hidden"></div>
+      <div id="view-tasks" class="view hidden"></div>
+      <div id="view-settings" class="view hidden"></div>
+    </main>
+  </div>
+
+  <script>
+    window.__OFFICE_TOKEN__ = "%%OFFICE_TOKEN%%";
+  </script>
+  <script type="module" src="/js/dashboard.js?v=quota-reset-1"></script>
+</body>
+</html>

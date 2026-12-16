@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Communication Hub · AI Office</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/css/communication.css?v=dark-1" />
+    <link rel="stylesheet" href="/css/hub-media.css?v=dark-1" />
+    <link rel="stylesheet" href="/css/hub-language.css" />
+  <script type="module" src="/js/hub-language.js"></script>
+</head>
+  <body>
+    <aside class="rail">
+      <a class="logo" href="/" aria-label="AI Office dashboard">AO<span>2</span></a>
+      <div class="rail-mark active" title="Communication">◈</div>
+      <a class="rail-mark" href="/" title="Control dashboard">▦</a
+      ><a class="rail-mark" href="/3d" title="3D office">◇</a><span class="rail-bottom">OFFICE</span>
+    </aside>
+    <aside class="sidebar">
+      <header>
+        <span class="eyebrow">AI OFFICE / WORKSPACE</span>
+        <h1>Communication</h1>
+      </header>
+      <div class="section-label">CHANNELS <span>⌘</span></div>
+      <nav id="channels" aria-label="Communication channels"></nav>
+      <div class="project-filter">
+        <label for="project">PROJECT</label
+        ><select id="project">
+          <option value="">All projects</option>
+        </select>
+      </div>
+      <div class="section-label">AGENT POOL <span id="agent-count">0</span></div>
+      <div id="agents" class="agent-pool"></div>
+      <footer>
+        <span class="live-dot"></span><span id="connection">Connecting…</span
+        ><small>Structured events · zero inference</small>
+      </footer>
+    </aside>
+    <main>
+      <header class="topbar">
+        <div><span class="channel-icon">#</span><strong id="channel-title">all-activity</strong></div>
+    <button class="office-language" type="button" translate="no" aria-label="Switch language">VI / EN</button>
+        <a href="/">Dashboard ↗</a>
+      </header>
+      <section class="filters" aria-label="Feed filters">
+        <input
+          id="search"
+          type="search"
+          placeholder="Search messages, task or workflow ID…"
+          aria-label="Search history"
+        /><select id="sender" aria-label="Sender">
+          <option value="">All senders</option></select
+        ><select id="recipient" aria-label="Recipient">
+          <option value="">All recipients</option></select
+        ><button id="more-filters" type="button">More filters ▾</button>
+      </section>
+      <section id="advanced" class="advanced hidden">
+        <input id="task" placeholder="Task ID" aria-label="Task ID" /><input
+          id="workflow"
+          placeholder="Workflow ID"
+          aria-label="Workflow ID"
+        /><input id="eventType" placeholder="Event type" aria-label="Event type" /><label
+          >From <input id="since" type="datetime-local" /></label
+        ><label>To <input id="until" type="datetime-local" /></label>
+      </section>
+      <div class="feed-tools">
+        <span id="feed-summary">Actual events, never simulated conversation</span>
+        <div>
+          <button id="older">↑ Earlier</button><button id="latest">Latest ↓</button
+          ><label><input id="follow" type="checkbox" checked /> Follow live</label
+          ><button id="unread" class="hidden">0 new events ↓</button>
+        </div>
+      </div>
+      <div id="notice" role="status" class="notice hidden"></div>
+      <section id="feed" class="feed" aria-label="Communication feed" tabindex="0"></section>
+      <form id="composer" class="composer">
+        <div class="composer-heading">
+          <strong>Owner message</strong><span>Notify by default · execution is explicit</span>
+        </div>
+        <div class="compose-controls">
+          <select id="compose-project" aria-label="Message project">
+            <option value="">Choose project</option></select
+          ><select
+            id="target"
+            multiple
+            size="2"
+            title="Recipients · Ctrl or Cmd to select multiple agents"
+            aria-label="Recipient agents"
+            required
+          ></select
+          ><select id="message-type" aria-label="Message type">
+            <option>INFO</option>
+            <option>PROGRESS</option>
+            <option>QUESTION</option>
+            <option>REQUEST</option>
+            <option>REVIEW_REQUEST</option>
+            <option>REVIEW_RESULT</option>
+            <option>BLOCKER</option>
+            <option>HANDOVER</option>
+            <option>DECISION_REQUIRED</option></select
+          ><select id="action" aria-label="Action">
+            <option value="notify">Send notification · no wake</option>
+            <option value="execute">Create execution task</option>
+          </select>
+        </div>
+        <div class="attachment-compose">
+          <label
+            >Attach evidence
+            <input
+              id="artifact-files"
+              type="file"
+              multiple
+              accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.webm,.mp3,.wav,.ogg,.pdf,.md,.txt,.json,.log" /></label
+          ><button type="button" id="external-artifact">External build link</button>
+          <div id="pending-artifacts" class="pending-artifacts"></div>
+        </div>
+        <textarea
+          id="content"
+          placeholder="Write a message…"
+          aria-label="Message content"
+          maxlength="8000"
+          required
+        ></textarea>
+        <div class="compose-footer">
+          <input
+            id="owner-token"
+            type="password"
+            autocomplete="off"
+            placeholder="Owner authorization token"
+            aria-label="Owner authorization token"
+          /><label id="execution-confirm" class="hidden"
+            ><input id="confirm-execution" type="checkbox" /> Dispatch one task</label
+          ><span id="compose-result" role="status"></span
+          ><button type="submit" id="send">Send message ➤</button>
+        </div>
+        <small>Choose a project. Task and workflow filters add context. Your token stays in this tab.</small>
+      </form>
+    </main>
+    <aside class="details">
+      <div class="section-label">WORKFLOW PULSE <span>↗</span></div>
+      <p class="details-caption">Current state, backed by evidence.</p>
+      <div id="workflows"></div>
+      <div class="evidence-note">
+        <span>◈</span><strong>Observation is free.</strong>
+        <p>This page reads persisted events. Offline agents and quota holds never stop the feed.</p>
+        <p>Coordinator labels show configured routing. Ownership is shown only when evidenced.</p>
+      </div>
+    </aside>
+    <script>
+      window.__OFFICE_TOKEN__ = '%%OFFICE_TOKEN%%';
+    </script>
+    <script type="module" src="/js/communication.js?v=dark-1"></script>
+  </body>
+</html>

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Sign in · AI Office</title>
+    <link rel="stylesheet" href="/css/hub-login.css" />
+    <link rel="stylesheet" href="/css/hub-language.css" />
+  <script type="module" src="/js/hub-language.js"></script>
+</head>
+  <body>
+    <button class="office-language" type="button" translate="no" id="login-language" aria-label="Switch language">VI / EN</button>
+    <main>
+      <a class="brand" href="/communication">AO<span>2</span></a>
+      <div class="eyebrow">AI OFFICE / SECURE WORKSPACE</div>
+      <h1>Your office.<br />Your direction.</h1>
+      <p>Sign in to follow your agents, review evidence and move work forward.</p>
+      <form id="login">
+        <label
+          >Username<input name="username" autocomplete="username" maxlength="80" required autofocus /></label
+        ><label
+          >Password<input
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            maxlength="256"
+            required /></label
+        ><label
+          >Authenticator or recovery code <small>if enabled</small
+          ><input name="totp" type="password" autocomplete="one-time-code" maxlength="64" /></label
+        ><button type="submit">Sign in securely →</button>
+        <div id="result" role="status"></div>
+      </form>
+      <footer>
+        Encrypted connection · No model calls to sign in<br />Owner accounts are provisioned locally. This
+        page never creates a default password.
+      </footer>
+    </main>
+    <aside>
+      <span class="status">● PRIVATE BY DESIGN</span>
+      <div class="orb">◈</div>
+      <h2>Less noise.<br />Clearer decisions.</h2>
+      <p>Real events. Original evidence.<br />A single place to see what happens next.</p>
+      <div class="connection">HTTPS + scoped access</div>
+    </aside>
+    <script type="module" src="/js/hub-login.js"></script>
+  </body>
+</html>

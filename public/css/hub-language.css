@@ -1,0 +1,51 @@
+button.office-language {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #c7d7ed;
+  background: #161f2d;
+  border: 1px solid #40536c;
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 5px 8px;
+  line-height: 1.2;
+  font:
+    600 12px/1.4 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  flex: none;
+}
+.office-language span {
+  color: #91c5ff;
+  font-weight: 750;
+}
+button.office-language:hover,
+button.office-language:focus-visible {
+  background: #223955;
+  outline: 1px solid #8cbfff;
+}
+.brand .office-language {
+  margin-top: 10px;
+}
+#login-language {
+  position: absolute;
+  right: 18px;
+  top: 16px;
+  z-index: 2;
+}
+.topbar {
+  flex-wrap: wrap;
+}
+.topbar .office-language {
+  margin-left: auto;
+}
+@media (max-width: 760px) {
+  .topbar .office-language {
+    margin-left: auto;
+  }
+  #toolbar {
+    flex-wrap: wrap;
+    max-width: calc(100% - 24px);
+  }
+}
