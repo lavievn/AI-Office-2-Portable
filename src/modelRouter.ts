@@ -1,4 +1,4 @@
-// Smart Multi-Model & Multi-Provider Task Complexity Router for AI Office 2.0.
+// Smart Multi-Model & Multi-Provider Task Complexity Router for Petrichor.
 // Automatically matches incoming tasks to the most cost- and quota-efficient agent/model tier:
 //   - light-local : $0 local models (LM Studio / Ollama) for docs, lore, dialogue, checklists, summaries
 //   - review      : lightweight read-only reviewers (plan mode, fast models) for PR/diff audits
@@ -278,7 +278,7 @@ export function selectBestAgentForTask(
     && (preferLocal || !['local-coder', 'local-reviewer'].includes(v.agent.id)),
   );
   if (!executable.length) {
-    throw new Error('No executable agents configured in AI Office 2.0');
+    throw new Error('No executable agents configured in Petrichor');
   }
 
   const cls = classifyTaskComplexity(title, prompt);
@@ -289,7 +289,7 @@ export function selectBestAgentForTask(
 
   const combined = `${title}\n${prompt}`;
   const isCreativePrompt = /\b(lore|dialogue|dialog|story|narrative|creative|flavor|character)\b/i.test(combined);
-  const requiresLocalWindowsUnity = /\b(Local-IdleGame\.ps1|Unity\s+6000\.5\.0f1|Windows\s+Player\s+build|MainGame\.unity)\b/i.test(combined);
+  const requiresLocalWindowsUnity = /\b(Local-[\w-]+\.ps1|Unity\s+6000\.5\.0f1|Windows\s+Player\s+build|MainGame\.unity)\b/i.test(combined);
   const isUnityEngineWork = /\b(unity|monobehaviour|scriptableobject|playmode|editmode|il2cpp|windows\s+player|engine\s+build|maingame\.unity)\b/i.test(combined);
   const isHeavyBlocker = /\b(?:critical|severe|heavy)\s+blocker\b|\bblocker.{0,40}\b(?:critical|severe|heavy)\b|\bcritical\s+bug\b/i.test(combined);
   const reserveDev = (cls.tier === 'heavy' && isUnityEngineWork) || isHeavyBlocker;

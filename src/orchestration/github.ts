@@ -19,7 +19,7 @@ export interface SelfTriggerGuard {
   marker: string;
 }
 
-export const OFFICE_MARKER = '<!-- ai-office -->';
+export const OFFICE_MARKER = '<!-- petrichor -->';
 
 export function isSelfAuthored(guard: SelfTriggerGuard, login: string | null | undefined, body?: string | null): boolean {
   if (body && (body.includes(guard.marker) || body.includes(OFFICE_MARKER))) return true;

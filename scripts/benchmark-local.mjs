@@ -190,7 +190,7 @@ async function toolCalling(model) {
 }
 
 async function patchAndTest(model) {
-  const dir = await mkdtemp(join(tmpdir(), 'ai-office-local-benchmark-'));
+  const dir = await mkdtemp(join(tmpdir(), 'petrichor-local-benchmark-'));
   const sourcePath = join(dir, 'discount.mjs');
   try {
     const source = 'export function applyDiscount(price, rate) {\n  if (rate >= 0 && rate <= 1) return price * rate;\n  return price;\n}\n';

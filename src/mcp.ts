@@ -7,7 +7,7 @@ import type { McpServerConfig } from './types.ts';
 
 async function withMcpClient<T>(cfg: McpServerConfig, fn: (client: Client) => Promise<T>): Promise<T> {
   if (!cfg.enabled) throw new Error(`MCP server "${cfg.name}" is disabled`);
-  const client = new Client({ name: 'ai-office-2', version: '2.0.0' }, { capabilities: {} });
+  const client = new Client({ name: 'petrichor', version: '2.0.0' }, { capabilities: {} });
   let transport: StdioClientTransport | StreamableHTTPClientTransport;
   if (cfg.transport === 'stdio') {
     if (!cfg.command) throw new Error(`MCP server "${cfg.name}" missing command`);

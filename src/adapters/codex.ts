@@ -49,7 +49,7 @@ const codexClients = new Map<string, Codex>();
 
 function resolveAgentCodexHome(agentId?: string): string | undefined {
   if (!agentId) return undefined;
-  const customRoot = (process.env.CODEX_HOMES_DIR || '').trim();
+  const customRoot = (process.env.CODEX_HOMES_DIR || join(homedir(), '.petrichor', 'codex-homes')).trim();
   const candidates = [
     customRoot ? join(customRoot, agentId) : '',
     join(homedir(), `.codex-${agentId}`),
@@ -118,10 +118,10 @@ function getCodexClient(customBaseUrl?: string | null, agentId?: string): Codex 
     if (agentCodexHome) {
       cleanEnv.CODEX_HOME = agentCodexHome;
     }
-    const customTemp = (process.env.CODEX_TEMP_DIR || '').trim();
-    if (process.platform === 'win32' && customTemp && existsSync(customTemp)) {
-      cleanEnv.TEMP = customTemp;
-      cleanEnv.TMP = customTemp;
+    const codexTemp = process.env.PETRICHOR_CODEX_TEMP;
+    if (process.platform === 'win32' && codexTemp && existsSync(codexTemp)) {
+      cleanEnv.TEMP = codexTemp;
+      cleanEnv.TMP = codexTemp;
     }
     client = new Codex({
       env: cleanEnv,

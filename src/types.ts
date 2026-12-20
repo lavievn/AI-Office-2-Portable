@@ -1,4 +1,4 @@
-// Shared domain types for AI Office 2.0 (extended from linhvvn/ai-office MIT)
+// Shared domain types for Petrichor
 
 export type Provider =
   | 'local-openai'    // LM Studio, llama.cpp GGUF server, vLLM, or any OpenAI-compatible local endpoint (with real tools)

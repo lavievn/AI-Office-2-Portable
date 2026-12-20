@@ -107,7 +107,7 @@ export function mountScopedHubMcp(app: Express, security: HubSecurity, db: Datab
         return reply({
           protocolVersion: '2025-03-26',
           capabilities: { tools: {} },
-          serverInfo: { name: 'AI Office scoped Hub MCP', version: '1.0' },
+          serverInfo: { name: 'Petrichor scoped Hub MCP', version: '1.0' },
         });
       if (body.method === 'notifications/initialized') return res.status(202).end();
       if (body.method === 'ping') return reply({});

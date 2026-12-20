@@ -1,6 +1,7 @@
-"""Write a rolling AI Office and Claude Code quota report using local telemetry."""
+"""Write a rolling Petrichor and Claude Code quota report using local telemetry."""
 
 import json
+import os
 import re
 import sqlite3
 from collections import Counter, defaultdict
@@ -11,7 +12,7 @@ from pathlib import Path
 
 DATABASE = Path(__file__).resolve().parents[2] / "data" / "office.db"
 CLAUDE_PROJECTS = Path.home() / ".claude" / "projects"
-REPORT_DIR = Path(__file__).resolve().parents[2] / "data" / "quota-reports"
+REPORT_DIR = Path(os.environ.get("PETRICHOR_QUOTA_REPORT_DIR", Path(__file__).resolve().parents[2] / "data" / "quota-reports"))
 UNKNOWN = "UNKNOWN"
 SILENT_EXECUTION_START = "2026-12-11"
 ACCEPTED = {"accepted", "approved"}
@@ -383,7 +384,7 @@ def render_operations(lines, tasks, events, undated, routing, start, end):
     finished = [row for row in tasks if row[5] is not None and lower <= row[5] < upper]
     outcomes = Counter(row[2] for row in finished)
     acceptance = Counter(row[3] for row in finished)
-    lines.extend(("### AI Office task outcomes and durations", ""))
+    lines.extend(("### Petrichor task outcomes and durations", ""))
     table(lines, ("Done", "Failed", "Cancelled", "Accepted", "Pending", "Rejected", "Unknown acceptance"), (
         (outcomes["done"], outcomes["failed"], outcomes["cancelled"],
          acceptance["accepted"] + acceptance["approved"],
@@ -395,7 +396,7 @@ def render_operations(lines, tasks, events, undated, routing, start, end):
         lines.extend((f"Window UNKNOWN for {undated} terminal tasks with no finish timestamp.", ""))
     render_model_outcomes(lines, tasks, finished, routing, lower, upper)
 
-    lines.extend(("### AI Office quota events, failovers and retries", ""))
+    lines.extend(("### Petrichor quota events, failovers and retries", ""))
     categories = {
         "Quota-limit event": [],
         "Quota wait (task deferred)": [],
@@ -479,8 +480,8 @@ def main():
     lines = [
         "# Daily quota report", "",
         f"Generated at {end.isoformat()}. Windows include the start and exclude the end. Day buckets use UTC.", "",
-        "AI Office and Claude Code JSONL can overlap. Each source has its own provider totals. "
-        "AI Office usage records may summarize a turn or multiple calls, so its call counts and "
+        "Petrichor and Claude Code JSONL can overlap. Each source has its own provider totals. "
+        "Petrichor usage records may summarize a turn or multiple calls, so its call counts and "
         "per-call averages are UNKNOWN. JSONL calls count assistant messages with usage, deduplicated by message ID.", "",
         "Context = input + cache read + cache write. Cache hit % = cache read / context. "
         "A metric with missing inputs is UNKNOWN. API-equivalent (USD) sums known source-reported values. "
@@ -490,7 +491,7 @@ def main():
         "Retries are recorded signals. Unmarked retries and the time actually spent waiting are UNKNOWN.", "",
     ]
     if not office_available:
-        lines.extend(("AI Office database availability is UNKNOWN (read failed).", ""))
+        lines.extend(("Petrichor database availability is UNKNOWN (read failed).", ""))
     if not claude_available:
         lines.extend(("Claude Code session log availability is UNKNOWN (project directory unavailable).", ""))
     if skipped:
@@ -499,12 +500,12 @@ def main():
         ) + ".", ""))
     for label, start in (("Last 24 hours", end - timedelta(days=1)), ("Last 7 days", week_start)):
         lines.extend((f"## {label}", "", f"{start.isoformat()} to {end.isoformat()}", ""))
-        render_usage(lines, "AI Office usage", office, start, end, per_call=False)
+        render_usage(lines, "Petrichor usage", office, start, end, per_call=False)
         render_usage(lines, "Claude Code session usage", claude, start, end, per_call=True)
         if office_available:
             render_operations(lines, tasks, events, undated, routing, start, end)
         else:
-            lines.extend(("AI Office operations metrics are UNKNOWN.", ""))
+            lines.extend(("Petrichor operations metrics are UNKNOWN.", ""))
     render_owner_progress(lines, routing[-1] if office_available else None, week_start, end)
     render_quota_guardian(lines)
     REPORT_DIR.mkdir(parents=True, exist_ok=True)

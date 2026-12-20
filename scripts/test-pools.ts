@@ -108,7 +108,7 @@ async function probeModelCompletion(baseUrl: string, apiKey: string, model: stri
 
 async function main() {
   console.log('============================================================');
-  console.log('  AI Office 2.0 — Multi-Key / Multi-Model API Pool Tester');
+  console.log('  Petrichor — Multi-Key / Multi-Model API Pool Tester');
   console.log('============================================================\n');
 
   const pools: ApiPoolConfig[] = loadApiPools();
@@ -202,7 +202,7 @@ async function main() {
   }
   console.log('');
   if (anyWorking) {
-    console.log('Restart AI Office 2.0 (start-windows.bat) to auto-sync these pools into the failover chain!');
+    console.log('Restart Petrichor (start-windows.bat) to auto-sync these pools into the failover chain!');
   } else if (pools.length) {
     console.log('No pool passed right now — check URLs, keys, balance, or set explicit API_POOL_N_MODELS.');
     process.exitCode = 1;

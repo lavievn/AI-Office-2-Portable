@@ -475,19 +475,25 @@ export const PERSONAS = {
       "working": [
         "Đang dọn nốt chỗ backlog này, cứ để tao lo.",
         "Check kỹ từng dòng rồi mới chốt diff nhé.",
-        "Code đang chạy êm, đợi xíu là có kết quả."
+        "Code đang chạy êm, đợi xíu là có kết quả.",
+        "Ticket khó thì đưa đây, càng khó càng vui.",
+        "Đang chạy lại test lần cuối cho chắc cú."
       ],
       "idle": [
         "Làm ngụm trà nóng rồi vào ca tiếp.",
-        "Bàn làm việc gọn gàng, sẵn sàng nhận task mới."
+        "Bàn làm việc gọn gàng, sẵn sàng nhận task mới.",
+        "Backlog hết sạch rồi, hiếm có khó tìm thật.",
+        "Ai còn bug gì tồn đọng thì quăng sang đây."
       ],
       "done": [
         "Xong gọn gàng, kiểm chứng đầy đủ rồi nhé!",
-        "Chốt sổ ca này, sạch bóng lỗi."
+        "Chốt sổ ca này, sạch bóng lỗi.",
+        "Xong task, đã để lại ghi chú bàn giao rõ ràng."
       ],
       "error": [
         "Chỗ này vướng lỗi lạ, để tao soi kỹ log lại.",
-        "Khoan đã, đang kiểm tra lại nguyên nhân gốc."
+        "Khoan đã, đang kiểm tra lại nguyên nhân gốc.",
+        "Test đỏ rồi, chưa tìm ra gốc thì chưa chốt."
       ]
     }
   },

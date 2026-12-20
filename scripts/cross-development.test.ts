@@ -630,10 +630,10 @@ test('E2E Auto-Synthesize without manual /synthesize: AGREED auto-executes, VERI
   mkdirSync(resolve('data'), { recursive: true });
   const fixtureDir = mkdtempSync(resolve('data', 'cross-dev-autosynth-'));
   const worktreeRoot = join(fixtureDir, 'worktrees');
-  const { repoDir, commitSha } = createTempGitRepo(fixtureDir, 'lavievn/AI-office-2');
+  const { repoDir, commitSha } = createTempGitRepo(fixtureDir, 'example-org/petrichor');
   const dbPath = join(fixtureDir, 'office.db');
   const agents = [makeAgent('neon', 'external-worker'), makeAgent('codex', 'codex')];
-  const projects = [makeProject(repoDir, 'lavievn/AI-office-2')];
+  const projects = [makeProject(repoDir, 'example-org/petrichor')];
   const { store, close } = openSqliteCrossDevelopmentStore(dbPath, { agents, projects });
 
   const dispatchedCrossTasks: CrossTaskDispatchPacket[] = [];
@@ -673,7 +673,7 @@ test('E2E Auto-Synthesize without manual /synthesize: AGREED auto-executes, VERI
     await orchestrator.startPreTask({
       ...baseInput,
       id: 'auto-agreed',
-      issueRepo: 'lavievn/IdleGame',
+      issueRepo: 'example-org/game',
       issueNumber: 301,
       baseCommitSha: commitSha,
     });
@@ -713,7 +713,7 @@ test('E2E Auto-Synthesize without manual /synthesize: AGREED auto-executes, VERI
     await orchestrator.startPreTask({
       ...baseInput,
       id: 'auto-verify',
-      issueRepo: 'lavievn/IdleGame',
+      issueRepo: 'example-org/game',
       issueNumber: 302,
       baseCommitSha: commitSha,
     });
@@ -751,7 +751,7 @@ test('E2E Auto-Synthesize without manual /synthesize: AGREED auto-executes, VERI
     await orchestrator.startPreTask({
       ...baseInput,
       id: 'auto-owner',
-      issueRepo: 'lavievn/IdleGame',
+      issueRepo: 'example-org/game',
       issueNumber: 303,
       baseCommitSha: commitSha,
     });

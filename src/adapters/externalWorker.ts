@@ -1,5 +1,5 @@
 // External Peer Worker Adapter (e.g., Antigravity / Neon running locally on Windows with Unity
-// or connected via AI Office 2.0's built-in MCP Bridge / REST API).
+// or connected via Petrichor's built-in MCP Bridge / REST API).
 //
 // Gives Antigravity (Neon) first-class peer authority equal to Codex (PM / Dev):
 //   - Tasks assigned directly to `neon`, delegated via `@giao neon:` / `delegate_task`,
@@ -13,7 +13,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AdapterContext, Agent, AgentAdapter } from '../types.ts';
 import { repo } from '../db.ts';
-import { coreCodingRules } from './common.ts';
+import { applyNhangPromptPrefix, stripNhangPromptLines } from '../nhangPolicy.ts';
+import { codingRulesFor } from './common.ts';
 
 /** Persist the real execution state: an inbox job is 'queued' until a worker claims it (never shown as running). */
 function persistExecutionState(ctx: AdapterContext, claimed: boolean): void {
@@ -138,9 +139,11 @@ export function emitExternalJobProgress(
   return h.job;
 }
 
+export class ExternalWorkerTerminalFailureError extends Error {}
+
 export function completeExternalJob(
   taskIdOrPrefix: string,
-  opts: { status?: 'done' | 'failed'; result: string; outputFiles?: string[] },
+  opts: { status?: 'done' | 'failed'; terminal?: boolean; result: string; outputFiles?: string[] },
 ): ActiveExternalJob | null {
   const h = getHandle(taskIdOrPrefix);
   if (!h) return null;
@@ -152,7 +155,7 @@ export function completeExternalJob(
   const summary = (opts.result || '').trim() || '(Completed by external peer worker)';
   if (opts.status === 'failed') {
     h.ctx.emit('error', `Peer worker reported failure: ${summary.slice(0, 500)}`, { taskId: h.job.taskId });
-    h.reject(new Error(summary));
+    h.reject(opts.terminal ? new ExternalWorkerTerminalFailureError(summary) : new Error(summary));
   } else {
     h.ctx.emit('message', summary, { taskId: h.job.taskId });
     h.ctx.emit('result', `Completed by ${h.job.workerLabel || 'Antigravity (Neon)'}`, { taskId: h.job.taskId });
@@ -163,11 +166,15 @@ export function completeExternalJob(
 
 export const externalWorkerAdapter: AgentAdapter = {
   async run(agent: Agent, prompt: string, ctx: AdapterContext): Promise<string> {
+    if (agent.id === 'nhang' && ctx.task.status !== 'done') {
+      ctx.task.prompt = applyNhangPromptPrefix(agent.id, ctx.task.prompt);
+    }
+    const body = agent.id === 'nhang' ? stripNhangPromptLines(prompt) : prompt;
     const job: ActiveExternalJob = {
       taskId: ctx.task.id,
       agentId: agent.id,
       title: ctx.task.title || prompt.slice(0, 80),
-      prompt: `${coreCodingRules}\n\nTask:\n${prompt}`,
+      prompt: applyNhangPromptPrefix(agent.id, `${codingRulesFor(agent.id)}\n\nTask:\n${body}`),
       workspace: ctx.workspace,
       projectId: ctx.project?.id ?? ctx.task.projectId ?? null,
       projectName: ctx.project?.name ?? null,

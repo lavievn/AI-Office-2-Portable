@@ -88,7 +88,7 @@ export class OfficeOrchestration {
     this.ownerToken = readOwnerToken();
     this.guard = {
       botLogins: (process.env.ORCH_GITHUB_BOT_LOGINS ?? '').split(',').map(s => s.trim()).filter(Boolean),
-      marker: '<!-- ai-office -->',
+      marker: '<!-- petrichor -->',
     };
     const ports: EnginePorts = {
       agentInfo: (id) => this.agentInfo(id),

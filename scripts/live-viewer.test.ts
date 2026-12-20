@@ -9,15 +9,15 @@ test('span sanitizer preserves prose, repository and branch names while removing
   process.env.TEST_VIEWER_SECRET = 'private-canary-value';
   const unsafe = ['ghp_abcd', 'sk-abcd', 'C:\\Users\\owner\\.env', 'D:/work/private', '/home/owner/work', '/project/private', '"D:/project space/private"', 'PRIVATE_SETTING=canary', '100.80.1.2', 'owner@company.com', 'server.ts.net', 'token=abcdef', 'private-canary-value', '2001:db8::1', 'secret-host.local', 'Bearer credentials'];
   for(const value of unsafe) {
-    const text = publicText('Review lavievn/AI-office-2 (feature/viewer): ' + value, 500);
-    assert.ok(text.startsWith('Review lavievn/AI-office-2 (feature/viewer): '));
+    const text = publicText('Review example-org/petrichor (feature/viewer): ' + value, 500);
+    assert.ok(text.startsWith('Review example-org/petrichor (feature/viewer): '));
     assert.ok(!text.includes(value), value);
     assert.match(text, /redacted-(path|secret)/);
   }
   delete process.env.TEST_VIEWER_SECRET;
 });
 test('snapshot exports bounded messages, task responses, reviewer verdict, feed and estimated cost', () => {
-  const events = Array.from({length:40},(_,i)=>({agentId:'dev',kind:'message',text:'Progress lavievn/repo '+i,ts:Date.now()}));
+  const events = Array.from({length:40},(_,i)=>({agentId:'dev',kind:'message',text:'Progress owner/repo '+i,ts:Date.now()}));
   const payload = sanitizeSnapshot({agents:[{id:'dev',status:'working',provider:'codex',messages:events}],feed:events,tasks:Array.from({length:30},(_,i)=>({id:i,title:'Task '+i,agentId:'dev',status:i%2?'running':'done',prompt:'Implement viewer',result:'Done',acceptanceNote:'PASS'})),usage:{agents:[{agentId:'dev',input:1000000,output:1000000,costUsd:0},{agentId:'total',totalTokens:1000000}]}});
   assert.equal(payload.agents[0].messages.length,10);
   assert.equal(payload.feed.length,30);
@@ -118,7 +118,7 @@ test('daemon yields to backend-owned sync and refuses duplicate live PID locks w
   await writeFile(envFile,'');
   await writeFile(mock,`globalThis.fetch=async url=>{if(url !== 'http://127.0.0.1:4800/health')throw Error('Unexpected backend access');return new Response(JSON.stringify({viewerSyncActive:true}));};`);
   const args=['--import','tsx','--import',pathToFileURL(mock).href,'scripts/viewer-sync-daemon.ts',envFile];
-  const env={...process.env,VIEWER_ENV_FILE:envFile,OFFICE_TOKEN:'fixture-local-token',LIVE_VIEWER_GIT_REMOTE:'https://github.com/lavievn/ai-office-viewer.git'};
+  const env={...process.env,VIEWER_ENV_FILE:envFile,OFFICE_TOKEN:'fixture-local-token',LIVE_VIEWER_GIT_REMOTE:'https://github.com/example-org/petrichor-viewer.git',LIVE_VIEWER_EXPECTED_REMOTE:'https://github.com/example-org/petrichor-viewer.git'};
   try {
     const result=await exec(process.execPath,args,{env,timeout:15000});
     assert.match(result.stdout,/Backend viewer sync active; daemon exiting/);
@@ -196,4 +196,21 @@ test('sanitizeSnapshot exports hashed sender/target task beam metadata without l
   assert.equal(payload.activeTasks[1].senderAgentId, null);
   assert.equal(payload.activeTasks[1].targetAgentId, publicId('dev'));
   assert.ok(!JSON.stringify(payload.activeTasks).includes('"pm"'));
+});
+
+test('stale viewer staging checkouts are swept, other entries are kept', async () => {
+  const { sweepStaleViewerCheckouts } = await import('../src/liveViewerSync.ts');
+  const { mkdtemp, mkdir, writeFile, readdir, rm } = await import('node:fs/promises');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const root = await mkdtemp(join(tmpdir(), 'viewer-sweep-'));
+  try {
+    for (const name of ['publish-aaa', 'publish-bbb/.git/objects']) await mkdir(join(root, name), { recursive: true });
+    await writeFile(join(root, 'publish-bbb/.git/objects/x'), 'x');
+    await mkdir(join(root, 'keep-me'));
+    await writeFile(join(root, 'publish-file.txt'), 'not a directory');
+    assert.equal(await sweepStaleViewerCheckouts(root), 2);
+    assert.deepEqual((await readdir(root)).sort(), ['keep-me', 'publish-file.txt']);
+    assert.equal(await sweepStaleViewerCheckouts(join(root, 'missing')), 0);
+  } finally { await rm(root, { recursive: true, force: true }); }
 });

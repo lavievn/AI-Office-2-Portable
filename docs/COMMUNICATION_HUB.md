@@ -4,8 +4,8 @@ The Hub is an office-wide, deterministic read model of actual task and orchestra
 
 ## Safe baseline and coordination
 
-- Official source: `<AI-Office-2-Root>`, HEAD `031d48b61eb9c4e0e225ff30c7f9a17831e55f28` at capture.
-- Feature checkout: `D:\AI-office-2-worktrees\communication-hub`, branch `feat/agent-communication-hub`.
+- Official source: `<petrichor-root>`, HEAD `031d48b61eb9c4e0e225ff30c7f9a17831e55f28` at capture.
+- Feature checkout: `<petrichor-worktrees>\communication-hub`, branch `feat/agent-communication-hub`.
 - Snapshot `1212585c7323e8bc517415b47d1a69bde80bf130` contains all 119 tracked and nonignored source files captured, including 18 modified tracked files and untracked Event-driven Orchestration, Quota Guardian, continuous Workflow Controller, adapters, tests and docs. `.verify/`, nested `.worktrees/`, and Git-ignored runtime data/secrets were excluded.
 - Capture used a temporary Git index; two SHA-256 passes and source status comparison matched. The original branch, index and working files were preserved. Raw file hashes are in [COMMUNICATION_HUB_SNAPSHOT.json](COMMUNICATION_HUB_SNAPSHOT.json); Git normalizes line endings in its own tree.
 - Every controller file at capture matched `db154c6` after line-ending normalization. Reference `72ef1d0` was cherry-picked as `81de358`.
@@ -13,7 +13,7 @@ The Hub is an office-wide, deterministic read model of actual task and orchestra
 - **Inherited deployment blocker:** independent review `b7786fb2` of `f7a5998` is CHANGES_REQUESTED: a late, unbound coordinator APPROVE can be rebound to a new same-SHA assignment. Workflow `bc7d3837` was reported WAITING_FOR_OWNER. Passing upstream tests does not resolve this finding. The separate coordinator defect needs an upstream fix and independent review before deployment.
 - Shared integration surface: `src/server.ts`, `src/mcpBridge.ts`, `src/orchestration/store.ts`, dashboard navigation and task deep links. `src/db.ts` keeps typed Hub messages out of legacy feeds and automatic log pruning. `src/orchestration/engine.ts` checks the revision, SHA and approval gate of Hub evidence decisions at consumption. `src/office.ts`, `src/quotaGuardian.ts`, the scheduler and existing workflow policy remain upstream code. The store change only coalesces read-model invalidations onto the existing `office.changed`/WebSocket path.
 
-No production database was opened by tests, migrated or edited directly. No production server was launched, restarted, deployed or replaced. AI Office registration/review uses its existing authorized task APIs.
+No production database was opened by tests, migrated or edited directly. No production server was launched, restarted, deployed or replaced. Petrichor registration/review uses its existing authorized task APIs.
 
 ## Architecture audit and decisions
 
@@ -70,7 +70,7 @@ In local compatibility mode, agent writes/inbox remain disabled unless the opera
 
 ## Release state and checkpoints
 
-This checkout is for review. No production migration, launch, credential rotation, network change or public activation was performed. The existing AI Office task API was used for registration and review. The inactive access gate must remain closed pending explicit coordinator integration, Owner authorization and upstream resolution.
+This checkout is for review. No production migration, launch, credential rotation, network change or public activation was performed. The existing Petrichor task API was used for registration and review. The inactive access gate must remain closed pending explicit coordinator integration, Owner authorization and upstream resolution.
 
 | Change | Checkpoint |
 | --- | --- |
@@ -108,7 +108,7 @@ Storage defaults are 20 MiB per image or document, 100 MiB per video, 30 MiB per
 
 ## Verification
 
-The [continuation evidence for AI Office task 84c043a5](communication-hub/continuation-84c043a5.json) supplements the handoff reports. It identifies the application and fixture commits separately. For the extended Edge run, set `HUB_STRESS_ROUNDS=1200` and `HUB_SMOKE_OUTPUT=.verify/communication-84c043a5` before running the HTTPS fixture below. The fixture uses the Owner confirmation dialog again if its five-minute window has elapsed.
+The [continuation evidence for Petrichor task 84c043a5](communication-hub/continuation-84c043a5.json) supplements the handoff reports. It identifies the application and fixture commits separately. For the extended Edge run, set `HUB_STRESS_ROUNDS=1200` and `HUB_SMOKE_OUTPUT=.verify/communication-84c043a5` before running the HTTPS fixture below. The fixture uses the Owner confirmation dialog again if its five-minute window has elapsed.
 
 Use a clean isolated checkout with its own locked dependencies and a browser. Do not run the application entrypoint for these tests.
 

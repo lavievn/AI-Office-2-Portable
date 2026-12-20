@@ -1,4 +1,4 @@
-// An isolated HTTP/UI fixture, NOT an AI Office instance. No Office construction, production DB or provider.
+// An isolated HTTP/UI fixture, NOT an Petrichor instance. No Office construction, production DB or provider.
 import assert from 'node:assert/strict';
 import express from 'express';
 import { DatabaseSync } from 'node:sqlite';
@@ -19,7 +19,7 @@ import { MockClock } from '../src/orchestration/clock.ts';
 const db = new DatabaseSync(':memory:');
 db.exec(`CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT,agent_id TEXT,task_id TEXT,ts INTEGER,kind TEXT,text TEXT,data TEXT);
 CREATE TABLE agents(id TEXT PRIMARY KEY,name TEXT);CREATE TABLE projects(id TEXT PRIMARY KEY,name TEXT);CREATE TABLE tasks(id TEXT PRIMARY KEY,project_id TEXT,status TEXT,title TEXT,agent_id TEXT,started_at INTEGER,finished_at INTEGER);
-INSERT INTO projects VALUES('office','AI Office · Communication Hub'),('other','Another project');
+INSERT INTO projects VALUES('office','Petrichor · Communication Hub'),('other','Another project');
 INSERT INTO agents VALUES('codex-2','Codex 2'),('neon-4','Neon 4'),('codex-1','Codex 1'),('claude','Claude');
 INSERT INTO tasks(id,project_id,status) VALUES('00000000-0000-4000-8000-000000000001','office','running');`);
 const clock = new MockClock(Date.now() - 120000),

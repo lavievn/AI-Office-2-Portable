@@ -1,15 +1,15 @@
-# AI Office 2.0 — Quota Guardian (Canonical Spec & Operations Guide)
+# Petrichor — Quota Guardian (Canonical Spec & Operations Guide)
 
-> **Task:** `039772d5-3537-405d-8024-ee5608ac4e3f` · **Scope:** AI Office 2.0 infrastructure (all projects/agents/providers — zero IdleGame hardcoding).
+> **Task:** `039772d5-3537-405d-8024-ee5608ac4e3f` · **Scope:** Petrichor infrastructure (all projects/agents/providers — zero Game hardcoding).
 
 ## 1. Kiến trúc Độc lập với LLM (`src/quotaGuardian.ts`)
 
-Quota Guardian chạy trực tiếp trong tiến trình Node/TypeScript của AI Office 2.0 (`src/office.ts`), **hoàn toàn độc lập với Claude/Codex/Gemini**:
+Quota Guardian chạy trực tiếp trong tiến trình Node/TypeScript của Petrichor (`src/office.ts`), **hoàn toàn độc lập với Claude/Codex/Gemini**:
 - **0 lời gọi LLM để kiểm tra quota.**
 - **Trạng thái bền vững qua restart:** lưu nguyên tử (`tmp` + `rename`) tại `data/quota-guardian.json`.
 - **Tách/Gộp Quota Pool theo tài khoản thực tế:**
   - `claude-default`: `claude-desktop` + `claude-cli` (**dùng chung** 1 tài khoản Claude → cấm failover vòng quanh giữa Desktop và CLI khi cạn).
-  - `codex:<agentId>` (`codex:codex-0`, `codex:codex-1`, `codex:codex-2`): **tài khoản riêng** theo từng `CODEX_HOME` (`<CODEX_HOME>/<agentId>`) → mỗi Codex agent có quota độc lập và có thể failover chéo sang nhau. *(Chỉ dùng `codex-default` nếu agent không có `CODEX_HOME` riêng.)*
+  - `codex:<agentId>` (`codex:codex-0`, `codex:codex-1`, `codex:codex-2`): **tài khoản riêng** theo từng `CODEX_HOME` (`<codex-homes-dir>\<agentId>`) → mỗi Codex agent có quota độc lập và có thể failover chéo sang nhau. *(Chỉ dùng `codex-default` nếu agent không có `CODEX_HOME` riêng.)*
   - `antigravity:<agentId>`: **tài khoản riêng** cho từng Neon — `antigravity:neon` (Neon 0 cục bộ, gói **Ultra**) và `antigravity:neon-cloud`, `antigravity:neon-2`, `antigravity:neon-3`, `antigravity:neon-4` (mỗi agent 1 tài khoản **Pro** riêng).
   - `local-lmstudio`: `assistant`, `local-coder` (phần cứng cục bộ — `UNLIMITED`).
   - `relay:<host>`: từng relay trả phí tách riêng theo `baseUrl`.
@@ -54,11 +54,11 @@ Quota Guardian chạy trực tiếp trong tiến trình Node/TypeScript của AI
   - `POST /api/quota-guardian/override` / `DELETE /api/quota-guardian/override/:poolId` — Ghi đè tạm thời có audit log (tự từ chối nếu pool đang `HARD_LIMIT`).
   - `POST /api/quota-guardian/config` — Chỉnh `dryRun`, ngưỡng, `pollIntervalMs`, `staleAfterMs`.
 - **MCP (`office_status`):** Tự động đính kèm `quotaGuardian` summary (`totalPools`, `heldCount`, `unknownOrStaleCount`, `dryRun`).
-- **Daily Quota Report (`scripts/telemetry/quota_report.py`):** Tự động đọc read-only `data/quota-guardian.json` và xuất mục `## Quota Guardian Pools` vào báo cáo hàng ngày tại `data/quota-reports\`.
+- **Daily Quota Report (`scripts/telemetry/quota_report.py`):** Tự động đọc read-only `data/quota-guardian.json` và xuất mục `## Quota Guardian Pools` vào báo cáo hàng ngày tại `D:\Game\Logs\quota\`.
 
 ---
 
 ## 5. Rollout an toàn & Ca kiểm thử thực tế Claude 15:30
 
 1. Hỗ trợ bật `dryRun: true` để kiểm chứng quyết định trước khi enforce live.
-2. **Ca kiểm thử thực tế (11/12/2026):** Pool `claude-default` (`claude-desktop` + `claude-cli`) được ghi nhận `5h = 11%`, `proactiveHoldUntil = 2026-12-11T15:30:00+07:00` → AI Office giữ nguyên trạng thái `HOLD` (tuyệt đối không đánh thức Claude trước 15:30), và sau 15:30 chuyển `AWAITING_VERIFICATION` cho tới khi xác minh quota đã phục hồi.
+2. **Ca kiểm thử thực tế (11/12/2026):** Pool `claude-default` (`claude-desktop` + `claude-cli`) được ghi nhận `5h = 11%`, `proactiveHoldUntil = 2026-12-11T15:30:00+07:00` → Petrichor giữ nguyên trạng thái `HOLD` (tuyệt đối không đánh thức Claude trước 15:30), và sau 15:30 chuyển `AWAITING_VERIFICATION` cho tới khi xác minh quota đã phục hồi.

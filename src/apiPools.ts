@@ -1,4 +1,4 @@
-// Multi-key / multi-provider OpenAI-compatible API Pool loader for AI Office 2.0.
+// Multi-key / multi-provider OpenAI-compatible API Pool loader for Petrichor.
 // Reads numbered `API_POOL_<N>_*` entries from `.env` (never stores secret keys in SQLite):
 //   API_POOL_1_NAME=Provider A
 //   API_POOL_1_URL=https://api.provider-a.com/v1
@@ -7,7 +7,7 @@
 //   API_POOL_1_PROVIDER=openai-agent (or `codex` for Codex-CLI-only relays)
 //
 // Automatically syncs backup agents (`pool-1`, `pool-2`, ...) on server boot and wires them
-// into the failover chain so AI Office rotates seamlessly across keys, models, and providers.
+// into the failover chain so Petrichor rotates seamlessly across keys, models, and providers.
 import type { Office } from './office.ts';
 import { repo } from './db.ts';
 import type { Provider } from './types.ts';
@@ -141,7 +141,7 @@ export function rankChatModels(rawIds: string[]): string[] {
 }
 
 /**
- * Sync configured `API_POOL_<N>_*` entries from `.env` into AI Office agents on server boot.
+ * Sync configured `API_POOL_<N>_*` entries from `.env` into Petrichor agents on server boot.
  * - Creates or updates `pool-1`, `pool-2`, ... (never storing API keys in SQLite).
  * - Chains failover automatically: `dev-api` -> `pool-1` -> `pool-2` -> ... -> `relay-api` (if exists) -> `dev`.
  */

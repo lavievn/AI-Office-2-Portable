@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code statusline command → AI Office Quota Guardian (zero LLM calls).
+// Claude Code statusline command → Petrichor Quota Guardian (zero LLM calls).
 //
 // Claude Code pipes its documented statusline JSON to this script on stdin. For Pro/Max/Ultra plans that JSON
 // carries `rate_limits.five_hour` / `rate_limits.seven_day` with `used_percentage` (0..100) and
@@ -8,14 +8,14 @@
 //
 // Opt-in (the Owner enables it; the office never edits ~/.claude/settings.json):
 //   "statusLine": { "type": "command",
-//     "command": "node \"<AI-Office-2-Root>/scripts/claude-statusline-quota.mjs\"" }
-// Override the target with env AI_OFFICE_CLAUDE_RATE_FILE.
+//     "command": "node \"<petrichor-root>/scripts/claude-statusline-quota.mjs\"" }
+// Override the target with env PETRICHOR_CLAUDE_RATE_FILE.
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const target = resolve(process.env.AI_OFFICE_CLAUDE_RATE_FILE || join(here, '..', 'data', 'claude-rate-limits.json'));
+const target = resolve(process.env.PETRICHOR_CLAUDE_RATE_FILE || join(here, '..', 'data', 'claude-rate-limits.json'));
 
 let raw = '';
 process.stdin.setEncoding('utf8');

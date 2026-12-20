@@ -1,3 +1,4 @@
+import { channel } from 'node:diagnostics_channel';
 // Read model over the existing event history. No provider, scheduler or model dependencies.
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -24,14 +25,15 @@ const TYPES = [
 export function redact(value: unknown): string {
   let text = String(value ?? '');
   for (const [key, secret] of Object.entries(process.env))
-    if (/KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE/i.test(key) && secret && secret.length >= 6)
+    if (/KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|VAULT_HEX/i.test(key) && secret && secret.length >= 6)
       text = text.split(secret).join('[REDACTED]');
   for (const c of Object.values(capturedCapabilities) as any[])
     if (typeof c?.token === 'string' && c.token.length >= 6) text = text.split(c.token).join('[REDACTED]');
   return text
+    .replace(/\bwhsec_[A-Za-z0-9+/]{32,86}={0,2}/g, '[REDACTED]')
     .slice(0, 12000)
     .replace(/\baio_(?:api|mcp)_[A-Za-z0-9_-]{32,128}/g, '[REDACTED]')
-    .replace(/(__Host-ai-office-hub=)[A-Za-z0-9_-]+/g, '$1[REDACTED]')
+    .replace(/(__Host-petrichor-hub=)[A-Za-z0-9_-]+/g, '$1[REDACTED]')
     .replace(/\b(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{12,}/gi, '[REDACTED]')
     .replace(/(Bearer|Basic)\s+[A-Za-z0-9+/_.=-]+/gi, '$1 [REDACTED]')
     .replace(
@@ -377,6 +379,28 @@ export class CommunicationHub {
         : [];
     });
   }
+  storedAgentMessages(project: string, allowed: string[], recipient: string | null, limit: number) {
+    const actors = JSON.stringify(allowed);
+    const rows = this.db.prepare(`WITH authored AS (
+      SELECT e.id,e.ts,e.agent_id,t.project_id AS task_project,
+        CASE WHEN json_valid(e.data) THEN json_extract(e.data,'$.hub') END AS h
+      FROM events e LEFT JOIN tasks t ON t.id=e.task_id WHERE e.kind='system'
+    )
+    SELECT id,ts,agent_id,json_extract(h,'$.recipientIds') AS recipients,json_extract(h,'$.content') AS content
+    FROM authored WHERE CASE WHEN json_valid(h) THEN (
+      json_extract(h,'$.projectId')=? AND (task_project IS NULL OR task_project=?)
+      AND json_extract(h,'$.senderType')='agent' AND json_extract(h,'$.senderId')=agent_id
+      AND instr(json_extract(h,'$.key'), 'agent:' || agent_id || ':')=1
+      AND json_extract(h,'$.action')='notify' AND json_extract(h,'$.visibility') IS NOT 'owner'
+      AND json_type(h,'$.content')='text' AND json_type(h,'$.recipientIds')='array'
+      AND agent_id IN (SELECT value FROM json_each(?))
+      AND NOT EXISTS (SELECT 1 FROM json_each(h,'$.recipientIds') WHERE type<>'text' OR value NOT IN (SELECT value FROM json_each(?)))
+      AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(h,'$.recipientIds') WHERE value=?))
+    ) END ORDER BY ts DESC,id DESC LIMIT ?`).all(project, project, actors, actors, recipient, recipient, limit);
+    return rows.map(r => ({ id: `0:${r.id}`, timestamp: r.ts, senderId: r.agent_id,
+      recipientIds: JSON.parse(String(r.recipients)), content: r.content }));
+  }
+
   page(q: HubQuery = {}, principal?: HubPrincipal) {
     if (q.after && q.before) throw Error('Use after or before');
     for (const key of ['since', 'until'] as const)
@@ -637,7 +661,11 @@ export class CommunicationHub {
           .prepare('INSERT OR IGNORE INTO hub_artifact_links(artifact_id,message_id) VALUES(?,?)')
           .run(id, `0:${r.lastInsertRowid}`);
       this.db.exec('RELEASE hub_message');
-      return { id: `0:${r.lastInsertRowid}`, duplicate: false, taskId: hub.taskId, dispatch: execute };
+      const id = '0:' + r.lastInsertRowid;
+      if (!execute && principal.type === 'agent' && input.visibility !== 'owner' && recipients.includes('nhang')) {
+        channel('office.hub.message-stored').publish({ db:this.db, projectId, senderId:principal.id, recipientIds:recipients, messageId:id });
+      }
+      return { id, duplicate: false, taskId: hub.taskId, dispatch: execute };
     } catch (error) {
       this.db.exec('ROLLBACK TO hub_message; RELEASE hub_message');
       throw error;

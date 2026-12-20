@@ -38,7 +38,7 @@ export const museAdapter: AgentAdapter = {
     const fullPrompt = `${officeBrief(agent, ctx.office, false)}${projectBlock}${tokenBlock}${claimsBlock}\n\n---\nTask:\n${prompt}`
       + attachmentNote(atts, { canReadFiles: true, inlined: isImage });
 
-    const tmpDir = mkdtempSync(join(tmpdir(), 'ai-office-muse-'));
+    const tmpDir = mkdtempSync(join(tmpdir(), 'petrichor-muse-'));
     const promptPath = join(tmpDir, 'prompt.txt');
     writeFileSync(promptPath, fullPrompt, 'utf8');
 

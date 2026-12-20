@@ -1,4 +1,4 @@
-// Zero-MCP Peer Co-Lead CLI for Antigravity Local (Windows/Linux/macOS) <-> AI Office 2.0.
+// Zero-MCP Peer Co-Lead CLI for Antigravity Local (Windows/Linux/macOS) <-> Petrichor.
 // Automatically reads OFFICE_TOKEN from .env or data/.office-token so local Antigravity sessions
 // can share, claim, progress, complete, hand off, and smart-route tasks without MCP UI setup.
 //
@@ -12,13 +12,13 @@ import 'dotenv/config';
 import { existsSync, readFileSync } from 'node:fs';
 
 const PORT = Number(process.env.PORT ?? 4800);
-const BASE_URL = (process.env.AI_OFFICE_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
+const BASE_URL = (process.env.PETRICHOR_URL || `http://127.0.0.1:${PORT}`).replace(/\/+$/, '');
 const TOKEN = (process.env.OFFICE_TOKEN || '').trim()
   || (existsSync('data/.office-token') ? readFileSync('data/.office-token', 'utf8').trim() : '');
 
 async function apiReq(path: string, method = 'GET', body?: unknown) {
   if (!TOKEN) {
-    throw new Error('OFFICE_TOKEN not found in .env or data/.office-token. Start AI Office 2.0 first.');
+    throw new Error('OFFICE_TOKEN not found in .env or data/.office-token. Start Petrichor first.');
   }
   const res = await fetch(`${BASE_URL}/api${path}`, {
     method,
@@ -43,7 +43,7 @@ async function main() {
 
   if (!cmd || cmd === 'help' || cmd === '--help') {
     console.log([
-      'AI Office 2.0 Peer Co-Lead CLI (Zero-MCP)',
+      'Petrichor Peer Co-Lead CLI (Zero-MCP)',
       '  npm run neon:inbox',
       '  npm run neon:claim -- [taskId]',
       '  npm run neon:progress -- <taskId> "<message>"',

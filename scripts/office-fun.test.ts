@@ -7,25 +7,26 @@ import { PERSONAS, CAFE_BANTER, personaFor, presentAgent } from '../public/js/ag
 import { DialogueDirector, MIN_BUBBLE_INTERVAL_MS, MAX_BUBBLE_INTERVAL_MS, BUBBLE_DURATION_MS, MAX_CONCURRENT_BUBBLES } from '../public/js/agent-speech.js';
 import { sanitizeSnapshot, publicId } from '../src/liveViewer.ts';
 
-test('all 16 personas have distinct state-specific 5/4/3/3 dialogue sets; 15 cafe scripts',()=>{
-  assert.equal(Object.keys(PERSONAS).length,16);
+test('16 personas plus fallback have distinct state-specific 5/4/3/3 dialogue sets; 15 cafe scripts',()=>{
+  assert.equal(Object.keys(PERSONAS).length,17);
+  assert.ok(PERSONAS.fallback);
   for(const p of Object.values(PERSONAS) as any[]) {
     for(const [state,min] of Object.entries({working:5,idle:4,done:3,error:3})) assert.ok(p.dialogues[state].length>=min,p.personaId+state);
     const lines=Object.values(p.dialogues).flat();assert.equal(new Set(lines).size,lines.length);
   }
   assert.equal(CAFE_BANTER.length,15);
-  for(const script of CAFE_BANTER) assert.ok(script.length>=2 && script.length<=4);
+  for(const script of CAFE_BANTER) assert.ok(script.length>=2 && script.length<=6);
 });
 
 test('presentation preserves routing, permissions, state and unknown agent fallback',()=>{
   const original={id:'dev',provider:'codex',model:'custom',allowedTools:['read_file'],departmentId:'custom-room',status:'working',currentTask:{id:'busy'},sessionId:'keep'};
   const display=presentAgent(original);
   for(const [k,v] of Object.entries(original)) assert.deepEqual(display[k],v);
-  assert.equal(display.name,PERSONAS.dev.name);
+  assert.equal(display.name,personaFor({id:'dev'}).name);
   assert.equal(personaFor({id:publicId('neon-cloud-2')}).personaId,'neon-cloud-2');
   assert.equal(personaFor({id:'future-agent'}).personaId,'fallback');
   assert.equal(personaFor({id:'constructor'}).personaId,'fallback');
-  assert.equal(personaFor({id:'dev',personaId:'__proto__'}).personaId,'dev');
+  assert.equal(personaFor({id:'dev',personaId:'__proto__'}).personaId,'codex-0'); // dev is presented as codex-0
   assert.equal(personaFor({id:'neon'}).personaId,'neon-local');
 });
 
@@ -80,13 +81,15 @@ test('cafe pairs nearby idle agents, replies at 3-4s, cancels immediately on wor
   const d=new DialogueDirector(()=>.5);
   const agents=[{id:'dev',status:'idle',zone:'cafe',x:0,z:0},{id:'pm',status:'idle',zone:'cafe',x:1,z:0},{id:'reviewer',status:'idle',zone:'cafe',x:9,z:0}];
   d.tick(agents,0);d.tick(agents,25000);assert.deepEqual(d.chat.pair,['dev','pm']);assert.equal(d.chat.turn,1);assert.equal(d.chat.next,28500);
-  const revision=d.voices.get('pm').revision;d.tick(agents,28500);assert.equal(d.voices.get('pm').revision,revision+1);assert.equal(d.chat,null);
-  const previous=d.lastScript;d.tick(agents,d.nextChat);assert.notEqual(d.lastScript,previous);
-  agents[0].status='working';d.tick(agents,54001);assert.equal(d.chat,null);assert.equal(d.voices.get('dev').state,'working');
+  const revision=d.voices.get('pm').revision;d.tick(agents,28500);assert.equal(d.voices.get('pm').revision,revision+1);
+  // Scripts now run up to 6 lines; play the rest of the exchange until the chat ends.
+  for(let now=28500;d.chat&&now<200000;now+=500)d.tick(agents,now);assert.equal(d.chat,null);
+  const restart=d.nextChat;const previous=d.lastScript;d.tick(agents,restart);assert.notEqual(d.lastScript,previous);
+  agents[0].status='working';d.tick(agents,restart+1);assert.equal(d.chat,null);assert.equal(d.voices.get('dev').state,'working');
   for(const subset of [[agents[1]],[agents[1],agents[2]],agents.map(a=>({...a,zone:'desk'}))]) {
     const other=new DialogueDirector(()=>.5);other.tick(subset,0);other.tick(subset,25000);assert.equal(other.chat,null);
   }
-  d.tick([],100000);assert.equal(d.voices.size,0);
+  d.tick([],restart+100000);assert.equal(d.voices.size,0);
 });
 
 test('new agents stagger their first speech and offline agents stay quiet',()=>{

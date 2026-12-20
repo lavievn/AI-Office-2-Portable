@@ -1,4 +1,4 @@
-// One-command Tailscale Funnel setup for AI Office 2.0 Remote MCP Bridge.
+// One-command Tailscale Funnel setup for Petrichor Remote MCP Bridge.
 // Exposes ONLY `/mcp/` subtree via Tailscale Funnel (keeping `/` Dashboard and `/3d` private on Tailnet),
 // persists/reads `data/.mcp-token`, live-verifies the public HTTPS endpoint (GET + POST initialize),
 // prints the ready-to-paste MCP URL, and copies it to clipboard.
@@ -68,19 +68,19 @@ async function selfTestEndpoint(url: string, label: string): Promise<{ ok: boole
 
 async function main() {
   console.log('============================================================');
-  console.log('  AI Office 2.0 - Remote MCP Bridge (Tailscale Funnel)');
+  console.log('  Petrichor - Remote MCP Bridge (Tailscale Funnel)');
   console.log('  Chi mo nhanh /mcp/ cho ChatGPT / Claude / Gemini (Web & Mobile)');
   console.log('  Dashboard / va /3d van giu rieng tu trong mang Tailnet!');
   console.log('============================================================\n');
 
   const token = loadOrCreateToken();
 
-  // Check local AI Office server first
+  // Check local Petrichor server first
   const localUrl = `http://127.0.0.1:${PORT}/mcp/${token}`;
-  const localCheck = await selfTestEndpoint(localUrl, 'Local AI Office');
+  const localCheck = await selfTestEndpoint(localUrl, 'Local Petrichor');
   if (!localCheck.ok) {
     console.error(`[LOI] ${localCheck.detail}`);
-    console.error('Hay chac chan ban da restart AI Office 2.0 (start-windows.bat) sau khi git pull!');
+    console.error('Hay chac chan ban da restart Petrichor (start-windows.bat) sau khi git pull!');
     process.exit(1);
   }
   console.log(`[OK]  ${localCheck.detail}`);

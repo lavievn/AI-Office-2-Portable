@@ -256,7 +256,7 @@ test('7. Restart-safe persistence preserves holds, checkpoints, worktree leases 
       proactiveHoldUntil: resetAt,
       windows: [{ windowId: '5h', windowMinutes: 300, remainingPct: 11, usedPct: 89, resetAt }],
     });
-    qg1.acquireWorktreeLease('D:\\IdleGame\\Worktrees\\r15-integrated-living-world', 'task-123', 'neon');
+    qg1.acquireWorktreeLease('C:\\work\\game-worktrees\\r15-integrated-living-world', 'task-123', 'neon');
     qg1.saveCheckpoint({
       taskId: 'task-123',
       originalAgentId: 'claude-desktop',
@@ -269,7 +269,7 @@ test('7. Restart-safe persistence preserves holds, checkpoints, worktree leases 
       testsStatus: '95/95 PASS',
       nextAction: 'Continue verification',
       unityOwnerRequired: true,
-      worktreePath: 'D:\\IdleGame\\Worktrees\\r15-integrated-living-world',
+      worktreePath: 'C:\\work\\game-worktrees\\r15-integrated-living-world',
     });
 
     // Simulate full process restart
@@ -277,8 +277,8 @@ test('7. Restart-safe persistence preserves holds, checkpoints, worktree leases 
     assert.equal(qg2.canDispatch(claude).allowed, false);
     assert.equal(qg2.canDispatch(claude).state, 'HOLD');
     assert.equal(qg2.getCheckpoint('task-123')?.sha, '497cae6b');
-    assert.equal(qg2.canAcquireWorktreeLease('D:\\IdleGame\\Worktrees\\r15-integrated-living-world', 'task-999', 'codex-0'), false);
-    assert.equal(qg2.canAcquireWorktreeLease('D:\\IdleGame\\Worktrees\\r15-integrated-living-world', 'task-123', 'neon'), true);
+    assert.equal(qg2.canAcquireWorktreeLease('C:\\work\\game-worktrees\\r15-integrated-living-world', 'task-999', 'codex-0'), false);
+    assert.equal(qg2.canAcquireWorktreeLease('C:\\work\\game-worktrees\\r15-integrated-living-world', 'task-123', 'neon'), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -438,7 +438,7 @@ test('12. Official agy usage --json parser extracts live 5h & weekly remaining p
 
 test('13. Official codex app-server account/rateLimits/read parser extracts live 5h & weekly windows (zero LLM calls)', () => {
   const sample = [
-    '{"id":1,"result":{"userAgent":"ai-office-quota-guardian/1.0"}}',
+    '{"id":1,"result":{"userAgent":"petrichor-quota-guardian/1.0"}}',
     '{"id":2,"result":{"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":{"usedPercent":14,"windowDurationMins":300,"resetsAt":1796985377},"secondary":{"usedPercent":6,"windowDurationMins":10080,"resetsAt":1797509942}}}}',
   ].join('\n');
   const snap = parseCodexAppServerRateLimitsOutput(sample, 1796975400000);

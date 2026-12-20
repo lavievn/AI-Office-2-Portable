@@ -16,5 +16,5 @@ if [ ! -d "node_modules" ]; then
   npm install
 fi
 
-echo "Starting AI Office 2.0 on http://localhost:${PORT:-4800} ..."
+echo "Starting Petrichor on http://localhost:${PORT:-4800} ..."
 exec npm start

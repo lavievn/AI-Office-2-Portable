@@ -1,7 +1,7 @@
 {
-  "name": "ai-office-2",
+  "name": "petrichor",
   "version": "2.0.0",
-  "description": "Personal Local-First Multi-Agent AI Office built on linhvvn/ai-office (MIT) with real local/cloud tool-calling agents, project workspaces, task queue, MCP & GitHub integration.",
+  "description": "Petrichor: a local-first multi-agent AI office with real local/cloud tool-calling agents, project workspaces, task queue, MCP and GitHub integration.",
   "type": "module",
   "private": true,
   "engines": {
@@ -39,7 +39,10 @@
     "test:communication:smoke": "tsx scripts/communication-hub.smoke.ts",
     "test:governance": "tsx --test scripts/decentralized-governance.test.ts",
     "test:hub": "tsx --test scripts/communication-hub.test.ts scripts/hub-artifacts.test.ts scripts/hub-feedback.test.ts scripts/hub-security.test.ts scripts/hub-migration.test.ts scripts/orchestration.test.ts scripts/decentralized-governance.test.ts scripts/quota-check.test.ts scripts/quota-guardian.test.ts scripts/continuous-development.test.ts",
-    "test:hub:https": "tsx scripts/hub-remote.smoke.ts"
+    "test:hub:https": "tsx scripts/hub-remote.smoke.ts",
+    "test:mcp-oauth": "tsx --test scripts/mcp-oauth.test.ts",
+    "test:quota-reset": "tsx --test scripts/quota-reset.test.js",
+    "test:core-skills": "node --experimental-test-module-mocks --import tsx --test scripts/core-skills.test.mjs"
   },
   "license": "MIT",
   "dependencies": {
@@ -51,6 +54,7 @@
     "@openai/codex-sdk": "^0.163.0",
     "dotenv": "^18.0.8",
     "express": "^5.3.0",
+    "jose": "^6.3.1",
     "openai": "^7.39.0",
     "pdfjs-dist": "6.5.438",
     "three": "^0.170.0",

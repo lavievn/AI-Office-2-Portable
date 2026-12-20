@@ -1602,7 +1602,7 @@ export function buildWakeContext(wf: Workflow, kind: WakeKind, agentId: string, 
     verify: 'Run the verification for the integrated SHA. End with `VERIFICATION: PASS` or `VERIFICATION: FAIL` and evidence.',
   };
   return [
-    `[AI-OFFICE WAKE · ${kind.toUpperCase()}] workflow ${wf.id.slice(0, 8)} · "${wf.title}" · rev ${wf.revision}${wf.reworkCount ? ` · rework ${wf.reworkCount}/${wf.policy.reworkLimit}` : ''}`,
+    `[PETRICHOR WAKE · ${kind.toUpperCase()}] workflow ${wf.id.slice(0, 8)} · "${wf.title}" · rev ${wf.revision}${wf.reworkCount ? ` · rework ${wf.reworkCount}/${wf.policy.reworkLimit}` : ''}`,
     `Why now: ${reason}`,
     `Checkpoint: branch ${wf.branch ?? '(see brief)'} @ ${wf.sha ?? '(no SHA yet)'}${wf.githubRef ? ` · ${wf.githubRef}` : ''}`,
     wf.acceptanceCriteria ? `Acceptance criteria:\n${wf.acceptanceCriteria.slice(0, 1500)}` : '',

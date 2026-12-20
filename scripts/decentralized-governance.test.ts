@@ -104,7 +104,7 @@ test('Test A — Initiator independence: Agent A assigns to Agent B then goes of
   try {
     const res = env.engine.delegatePeerWork({
       initiatorAgentId: 'agent-a',
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Fix UI V5 tooltip clipping',
       taskType: 'feature',
       scope: 'ui-v5-tooltip-clipping',
@@ -141,11 +141,11 @@ test('Test B — Implementer replacement: Agent A loses quota; Agent B takes ove
   const env = makeEnv();
   try {
     const wf = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Material drop region routing',
       responsibleAgentId: 'agent-a',
       fallbackAgentIds: ['agent-b'],
-      worktreePath: 'D:\\IdleGame_25D_Worktrees\\r16-port-material-drop',
+      worktreePath: 'C:\\work\\game-worktrees\\r16-port-material-drop',
       policy: { reviewers: ['agent-c'], quorum: 1 },
       startAt: 'adopt',
     });
@@ -155,7 +155,7 @@ test('Test B — Implementer replacement: Agent A loses quota; Agent B takes ove
     env.engine.saveWorkflowCheckpoint(wf.id, {
       branch: 'feat/r16-port-material-drop',
       sha: '2222bbb',
-      worktreePath: 'D:\\IdleGame_25D_Worktrees\\r16-port-material-drop',
+      worktreePath: 'C:\\work\\game-worktrees\\r16-port-material-drop',
       diffSummary: 'Removed IdleGatheringService timer, pending monster kill routing',
       testsStatus: 'static audit PASS',
       nextAction: 'Wire CombatLootRewards regional monster material drop table',
@@ -198,7 +198,7 @@ test('Test C — Coordinator replacement + fencing token: Coordinator B takes ov
   const env = makeEnv();
   try {
     const wf = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Conflicting review resolution',
       responsibleAgentId: 'agent-d',
       sha: '3333ccc',
@@ -268,7 +268,7 @@ test('Test D — Peer review & rework: CHANGES_REQUESTED creates exactly 1 rewor
   const env = makeEnv();
   try {
     const wf = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Combat loot filter parity',
       responsibleAgentId: 'agent-a',
       fallbackAgentIds: ['agent-c'],
@@ -316,7 +316,7 @@ test('Test E — Duplicate protection: multiple agents reporting the same bug me
   try {
     const first = env.engine.delegatePeerWork({
       initiatorAgentId: 'agent-a',
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Fix HeroWeaponSocket sibling error on scene switch',
       taskType: 'bug',
       scope: 'HeroWeaponSocket sibling activation error',
@@ -327,7 +327,7 @@ test('Test E — Duplicate protection: multiple agents reporting the same bug me
     });
     const second = env.engine.delegatePeerWork({
       initiatorAgentId: 'agent-b',
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Duplicate report: HeroWeaponSocket error',
       taskType: 'bug',
       scope: '  heroweaponsocket   sibling activation error ',
@@ -344,11 +344,11 @@ test('Test E — Duplicate protection: multiple agents reporting the same bug me
   } finally { env.cleanup(); }
 });
 
-test('Test F — Restart recovery: restarting AI Office mid-workflow preserves ownership, checkpoint, leases, reviews and continuation', () => {
+test('Test F — Restart recovery: restarting Petrichor mid-workflow preserves ownership, checkpoint, leases, reviews and continuation', () => {
   const env = makeEnv();
   try {
     const wf = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Save migration check',
       responsibleAgentId: 'agent-a',
       fallbackAgentIds: ['agent-b'],
@@ -360,14 +360,14 @@ test('Test F — Restart recovery: restarting AI Office mid-workflow preserves o
     env.engine.saveWorkflowCheckpoint(wf.id, {
       branch: 'feat/save-v2',
       sha: '5555eee',
-      worktreePath: 'D:\\IdleGame_25D_Worktrees\\save-v2',
+      worktreePath: 'C:\\work\\game-worktrees\\save-v2',
       diffSummary: 'Added schema v2 migration',
       testsStatus: '12/12 EditMode PASS',
       nextAction: 'Await review by agent-c',
       updatedBy: 'agent-a',
     });
     const leaseRes = env.store.acquireLease({
-      resourceKey: `worktree:d:\\idlegame_25d_worktrees\\save-v2`,
+      resourceKey: `worktree:c:\\work\\game-worktrees\\save-v2`,
       leaseType: 'worktree',
       ownerAgentId: 'agent-a',
       workflowId: wf.id,
@@ -382,7 +382,7 @@ test('Test F — Restart recovery: restarting AI Office mid-workflow preserves o
     assert.equal(restoredWf.state, 'WAITING_FOR_REVIEW');
     assert.equal(restoredWf.responsibleAgentId, 'agent-a');
     assert.equal(restoredWf.checkpoint?.sha, '5555eee');
-    assert.equal(restarted.store.getActiveLease('worktree:d:\\idlegame_25d_worktrees\\save-v2')?.fencingToken, leaseRes.lease!.fencingToken);
+    assert.equal(restarted.store.getActiveLease('worktree:c:\\work\\game-worktrees\\save-v2')?.fencingToken, leaseRes.lease!.fencingToken);
 
     // Continuation after restart completes smoothly using restored review wake
     env.tasks.get(revTask.taskId)!.status = 'done';
@@ -406,7 +406,7 @@ test('Test G — Zero-token waiting: idle system keeps watching events/timers wi
   try {
     env.quotas.set('agent-a', { allowed: false, poolId: 'pool:agent-a', state: 'HOLD', reason: 'quota hold', waitUntil: env.clock.now() + 3600_000 });
     env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Waiting task when all agents resting',
       responsibleAgentId: 'agent-a',
       fallbackAgentIds: [],
@@ -426,7 +426,7 @@ test('Test H — Product authority: agent proposes GDD change via OWNER_DECISION
   const env = makeEnv();
   try {
     const wf = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Drop rate balance proposal (GDD gap)',
       responsibleAgentId: 'agent-a',
       sha: '6666fff',
@@ -473,7 +473,7 @@ test('Test I — Independent workflow execution: one blocked/quota-held workflow
     // Agent A is quota-held with no fallback -> Workflow 1 blocks in WAITING_FOR_QUOTA
     env.quotas.set('agent-a', { allowed: false, poolId: 'pool:agent-a', state: 'HOLD', reason: 'hold', waitUntil: env.clock.now() + 3600_000 });
     const wfBlocked = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Blocked workflow on held agent-a',
       responsibleAgentId: 'agent-a',
       fallbackAgentIds: [],
@@ -482,7 +482,7 @@ test('Test I — Independent workflow execution: one blocked/quota-held workflow
 
     // Workflow 2 uses healthy Agent B + Reviewer C -> runs to completion independently!
     const wfHealthy = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Independent healthy workflow',
       responsibleAgentId: 'agent-b',
       policy: { reviewers: ['agent-c'], quorum: 1 },
@@ -508,7 +508,7 @@ test('Test J — Integration safety: only active exclusive integration lease hol
   try {
     // Two workflows targeting the SAME project + integration branch approve concurrently
     const wf1 = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Track A UI V5 integration',
       branch: 'feat/r16-canonical-port',
       sha: 'aaaa111',
@@ -517,7 +517,7 @@ test('Test J — Integration safety: only active exclusive integration lease hol
       policy: { reviewers: ['agent-b'], quorum: 1, integratorAgentId: 'agent-c' },
     });
     const wf2 = env.engine.createWorkflow({
-      projectId: 'idlegame-25d',
+      projectId: 'game-25d',
       title: 'Track B Material Drop integration',
       branch: 'feat/r16-canonical-port',
       sha: 'bbbb222',
@@ -538,7 +538,7 @@ test('Test J — Integration safety: only active exclusive integration lease hol
     assert.equal(intDispatches1.length, 1, 'only one integration runs at a time');
     assert.equal(intDispatches1[0].wfId, wf1.id);
     assert.equal(intDispatches1[0].wake.agentId, 'agent-c');
-    const lease1 = env.store.getActiveLease('integration:idlegame-25d:feat/r16-canonical-port')!;
+    const lease1 = env.store.getActiveLease('integration:game-25d:feat/r16-canonical-port')!;
     assert.equal(lease1.ownerAgentId, 'agent-c');
     assert.equal(lease1.fencingToken, 1);
     assert.ok(env.store.getWorkflow(wf2.id)!.waitingReason?.includes('integration lease busy'), 'wf2 clearly waits for integration lease');
@@ -570,7 +570,7 @@ test('Test J — Integration safety: only active exclusive integration lease hol
     assert.equal(intDispatches2.length, 2, 'wf2 integration dispatches cleanly after lease release');
     assert.equal(intDispatches2[1].wfId, wf2.id);
     assert.equal(intDispatches2[1].wake.agentId, 'agent-d');
-    const lease2 = env.store.getActiveLease('integration:idlegame-25d:feat/r16-canonical-port')!;
+    const lease2 = env.store.getActiveLease('integration:game-25d:feat/r16-canonical-port')!;
     assert.equal(lease2.ownerAgentId, 'agent-d');
     assert.equal(lease2.fencingToken, 2, 'fencing token strictly monotonic');
   } finally { env.cleanup(); }

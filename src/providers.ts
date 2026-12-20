@@ -240,6 +240,6 @@ async function probeAllProvidersUncached(): Promise<{
   return {
     providers,
     github,
-    antigravityPolicy: 'Antigravity Neon operates inside the official Antigravity app (no hidden wrapper or OAuth proxy) and collaborates as an equal Peer Co-Lead (agent `neon`, provider `external-worker`) via AI Office MCP Bridge, REST API, and shared Git claims.',
+    antigravityPolicy: 'Antigravity Neon operates inside the official Antigravity app (no hidden wrapper or OAuth proxy) and collaborates as an equal Peer Co-Lead (agent `neon`, provider `external-worker`) via Petrichor MCP Bridge, REST API, and shared Git claims.',
   };
 }

@@ -3,7 +3,7 @@
 //   1. Configured OPENAI_BASE_URL / RELAY_BASE_URL (plus api.<host> variant if missing subdomain)
 //   2. GET /models to list exact model IDs actually enabled on the user's relay token/group
 //   3. Live real Codex CLI (`@openai/codex-sdk`, custom_https SSE) probe against candidate models
-//   4. Optional `--apply` flag to update AI Office's `relay-api` agent with the first working (baseUrl, model)
+//   4. Optional `--apply` flag to update Petrichor's `relay-api` agent with the first working (baseUrl, model)
 import 'dotenv/config';
 import { existsSync, readFileSync } from 'node:fs';
 import { Codex } from '@openai/codex-sdk';
@@ -101,7 +101,7 @@ async function applyToOffice(baseUrl: string, model: string) {
   const token = process.env.OFFICE_TOKEN
     || (existsSync('data/.office-token') ? readFileSync('data/.office-token', 'utf8').trim() : '');
   if (!token) {
-    console.log('[WARN] Could not find data/.office-token — start AI Office 2.0 first to auto-apply.');
+    console.log('[WARN] Could not find data/.office-token — start Petrichor first to auto-apply.');
     return;
   }
   const res = await fetch(`http://127.0.0.1:${PORT}/api/agents/relay-api`, {
@@ -110,7 +110,7 @@ async function applyToOffice(baseUrl: string, model: string) {
     body: JSON.stringify({ provider: 'codex', baseUrl, model, sessionId: null }),
   });
   if (res.ok) {
-    console.log(`[APPLIED] Updated AI Office agent "relay-api" -> codex | baseUrl=${baseUrl} | model=${model}`);
+    console.log(`[APPLIED] Updated Petrichor agent "relay-api" -> codex | baseUrl=${baseUrl} | model=${model}`);
   } else {
     const txt = await res.text();
     console.log(`[WARN] Failed updating relay-api (${res.status}): ${txt.slice(0, 200)}`);
@@ -122,7 +122,7 @@ async function main() {
   const rawBase = (process.env.RELAY_BASE_URL || process.env.OPENAI_BASE_URL || '').trim().replace(/\/+$/, '');
 
   console.log('============================================================');
-  console.log('  AI Office 2.0 — Custom Relay Diagnostic');
+  console.log('  Petrichor — Custom Relay Diagnostic');
   console.log('============================================================');
   console.log(`  API Key:         ${maskKey(apiKey)}`);
   console.log(`  Configured URL:  ${rawBase || '(not set in .env)'}`);
@@ -208,7 +208,7 @@ async function main() {
     if (APPLY) {
       await applyToOffice(winner.baseUrl, winner.model);
     } else {
-      console.log(`  Run \`npm run diagnose-relay -- --apply\` to update AI Office's relay-api agent automatically.`);
+      console.log(`  Run \`npm run diagnose-relay -- --apply\` to update Petrichor's relay-api agent automatically.`);
     }
   } else {
     console.log('  NO WORKING MODEL FOUND right now.');

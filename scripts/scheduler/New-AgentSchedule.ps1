@@ -1,7 +1,7 @@
 #requires -Version 7
 <#
-AI Office 2.0 - register a one-shot agent schedule (scheduler v0).
-Adds the entry to data/scheduler/schedules.json, which is durable across AI Office restarts.
+Petrichor - register a one-shot agent schedule (scheduler v0).
+Adds the entry to data/scheduler/schedules.json, which is durable across Petrichor restarts.
 Registers the trigger under \AIOffice\ in Windows Task Scheduler.
 
 Types:
@@ -13,7 +13,7 @@ param(
     [Parameter(Mandatory)] [ValidateSet('claude-resume', 'probe-test')] [string] $Type,
     [Parameter(Mandatory)] [datetime] $RunAt,
     [string] $SessionId,
-    [string] $Cwd = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path,
+    [string] $Cwd = (Get-Location).Path,
     [string] $AgentId = 'claude-desktop',
     [string] $OfficeTaskId,
     [string[]] $TaskIds = @(),

@@ -1,8 +1,8 @@
-// Built-in Remote MCP Bridge for AI Office 2.0 (Streamable HTTP + Legacy SSE, zero extra npm deps).
-// Inspired by easy-mcp (MIT), hardened with AI Office 2.0's workspace jail & destructive-command guard,
-// plus native AI Office control tools so ChatGPT / Claude / Gemini (Web & Mobile) can:
+// Built-in Remote MCP Bridge for Petrichor (Streamable HTTP + Legacy SSE, zero extra npm deps).
+// Inspired by easy-mcp (MIT), hardened with Petrichor's workspace jail & destructive-command guard,
+// plus native Petrichor control tools so ChatGPT / Claude / Gemini (Web & Mobile) can:
 //   1. Inspect, edit, test, commit, and open PRs in the active project workspace when CLI agents hit quota.
-//   2. Inspect AI Office status/tasks/errors, assign or retry tasks, and clear cooldowns remotely.
+//   2. Inspect Petrichor status/tasks/errors, assign or retry tasks, and clear cooldowns remotely.
 //
 // Endpoints (token-gated via /mcp/<token>, Authorization: Bearer <token>, x-mcp-token, or ?token=<token>):
 //   POST   /mcp[/:token]   JSON-RPC 2.0 (initialize, notifications/initialized, ping, tools/list, tools/call)
@@ -87,15 +87,15 @@ const MCP_TOOLS: McpToolDef[] = [
       config: { type: 'object' }, reason: { type: 'string' }, question_id: { type: 'string' }, answer: { type: 'string' },
     }, required: ['action', 'project_id'] },
   },
-  // ---- AI Office Control Tools ----
+  // ---- Petrichor Control Tools ----
   {
     name: 'office_status',
-    description: 'Get live AI Office 2.0 status: all agents (model, status, cooldown countdown), running/queued counts, quotaHold state, and Autopilot status.',
+    description: 'Get live Petrichor status: all agents (model, status, cooldown countdown), running/queued counts, quotaHold state, and Autopilot status.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'office_list_tasks',
-    description: 'List recent AI Office 2.0 tasks with status, assigned agent, title, error, and result preview.',
+    description: 'List recent Petrichor tasks with status, assigned agent, title, error, and result preview.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -129,7 +129,7 @@ const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: 'office_assign_task',
-    description: 'Assign a new task to an AI Office agent, or pass agent_id="auto" to use the Smart Complexity Router.',
+    description: 'Assign a new task to an Petrichor agent, or pass agent_id="auto" to use the Smart Complexity Router.',
     requiresWrite: true,
     inputSchema: {
       type: 'object',
@@ -144,7 +144,7 @@ const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: 'office_retry_task',
-    description: 'Retry a failed, paused, or cancelled AI Office task by ID or prefix.',
+    description: 'Retry a failed, paused, or cancelled Petrichor task by ID or prefix.',
     requiresWrite: true,
     inputSchema: {
       type: 'object',
@@ -192,7 +192,7 @@ const MCP_TOOLS: McpToolDef[] = [
   },
   {
     name: 'office_worker_progress',
-    description: 'Peer Co-Lead (Antigravity/Neon): stream live progress message and modified file list onto the AI Office 2.0 Dashboard for a claimed task.',
+    description: 'Peer Co-Lead (Antigravity/Neon): stream live progress message and modified file list onto the Petrichor Dashboard for a claimed task.',
     requiresWrite: true,
     inputSchema: {
       type: 'object',
@@ -251,7 +251,7 @@ const MCP_TOOLS: McpToolDef[] = [
   // ---- Project & Workspace Tools (strictly jailed to active project workspace) ----
   {
     name: 'list_projects',
-    description: 'List all configured projects in AI Office 2.0 and show which project is currently active for MCP workspace tools.',
+    description: 'List all configured projects in Petrichor and show which project is currently active for MCP workspace tools.',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -554,11 +554,21 @@ export class McpBridge {
     });
   }
 
+  get bridgeReadOnly(): boolean {
+    return this.readOnly;
+  }
+
+  matchesLegacyAuthorization(header: string): boolean {
+    const match = /^Bearer +([^\s]+)$/i.exec(header);
+    return !!match && safeEqual(match[1], this.token);
+  }
+
   private extractToken(req: Request): string {
+    if (req.headers.authorization !== undefined) {
+      return /^Bearer +([^\s]+)$/i.exec(req.headers.authorization)?.[1] ?? '';
+    }
     const pathTok = typeof req.params?.token === 'string' ? decodeURIComponent(req.params.token) : '';
     if (pathTok) return pathTok;
-    const auth = String(req.headers.authorization || '');
-    if (/^Bearer\s+/i.test(auth)) return auth.replace(/^Bearer\s+/i, '').trim();
     const hdr = String(req.headers['x-mcp-token'] || '').trim();
     if (hdr) return hdr;
     const q = typeof req.query.token === 'string' ? req.query.token.trim() : '';
@@ -1012,7 +1022,7 @@ export class McpBridge {
         return reply({
           protocolVersion: params?.protocolVersion || '2025-03-26',
           capabilities: { tools: {} },
-          serverInfo: { name: 'AI Office 2.0 MCP Bridge', version: '2.0.0' },
+          serverInfo: { name: 'Petrichor MCP Bridge', version: '2.0.0' },
         });
       case 'notifications/initialized':
       case 'notifications/cancelled':
@@ -1040,10 +1050,11 @@ export class McpBridge {
     }
   }
 
-  router(): Router {
+  router({ ingressCors = false } = {}): Router {
     const r = express.Router();
 
     const applyCors = (_req: Request, res: Response) => {
+      if (ingressCors) return;
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS, DELETE, HEAD');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Mcp-Session-Id, x-mcp-token, mcp-protocol-version, *');
@@ -1065,10 +1076,17 @@ export class McpBridge {
       if (!parsed || typeof parsed !== 'object') {
         return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
       }
+      const streamId = req.query.sessionId;
+      if (streamId !== undefined && (typeof streamId !== 'string' || !this.sseSessions.has(streamId))) {
+        return res.status(404).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'SSE session expired' } });
+      }
       const messages = Array.isArray(parsed) ? parsed : [parsed];
       const isInit = messages.some(m => m && m.method === 'initialize');
       let sessionId = typeof req.headers['mcp-session-id'] === 'string' ? req.headers['mcp-session-id'] : '';
-      if (isInit) {
+      if (!isInit && sessionId && !this.mcpSessions.has(sessionId)) {
+        return res.status(404).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'MCP session expired' } });
+      }
+      if (isInit && !streamId) {
         sessionId = randomBytes(16).toString('hex');
         this.mcpSessions.set(sessionId, { createdAt: Date.now() });
         if (this.mcpSessions.size > 100) {
@@ -1085,10 +1103,11 @@ export class McpBridge {
       if (!outs.length) return res.status(202).end();
 
       const payload = Array.isArray(parsed) ? outs : outs[0];
-      const sseId = (typeof req.query.sessionId === 'string' ? req.query.sessionId : '') || sessionId;
+      const sseId = typeof streamId === 'string' ? streamId : '';
       const sseRes = sseId ? this.sseSessions.get(sseId) : undefined;
       if (sseRes) {
-        try { sseRes.write(`event: message\ndata: ${JSON.stringify(payload)}\n\n`); } catch { /* ignore */ }
+        sseRes.write(`event: message\ndata: ${JSON.stringify(payload)}\n\n`);
+        return res.status(202).end();
       }
       if (sessionId) res.setHeader('Mcp-Session-Id', sessionId);
       return res.status(200).json(payload);
@@ -1103,7 +1122,7 @@ export class McpBridge {
       if (!accept.includes('text/event-stream')) {
         return res.status(200).json({
           status: 'online',
-          service: 'AI Office 2.0 MCP Bridge',
+          service: 'Petrichor MCP Bridge',
           protocolVersion: '2025-03-26',
           activeProject: this.getActiveProject()?.name ?? null,
           readOnly: this.readOnly,
@@ -1122,10 +1141,10 @@ export class McpBridge {
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
       });
-      const proto = String(req.headers['x-forwarded-proto'] || req.protocol);
-      const host = String(req.headers['x-forwarded-host'] || req.headers.host || `127.0.0.1:${this.port}`);
+      // A same-origin endpoint survives reverse proxies without trusting forwarded host fields.
       const sseId = randomBytes(16).toString('hex');
-      const endpointUri = `${proto}://${host}/mcp/${this.token}?sessionId=${sseId}`;
+      const endpointPath = req.headers.authorization || req.headers['x-mcp-token'] ? '/mcp/' : `/mcp/${this.token}`;
+      const endpointUri = `${endpointPath}?sessionId=${sseId}`;
       res.write(`: ${' '.repeat(2048)}\n\n`);
       res.write(`event: endpoint\ndata: ${endpointUri}\n\n`);
       this.sseSessions.set(sseId, res);

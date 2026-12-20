@@ -476,7 +476,7 @@ export class CrossDevelopmentOrchestrator {
     const token = randomUUID();
     const safePipelineId = record.id.replace(/[^a-z0-9-]/gi, '').slice(0, 30) || 'pipeline';
     const safeFTaskId = ftask.id.replace(/[^a-z0-9-]/gi, '').slice(0, 20) || 'ftask';
-    const branch = `ai-office/${safePipelineId}-${safeFTaskId}-${token.slice(0, 8)}`;
+    const branch = `petrichor/${safePipelineId}-${safeFTaskId}-${token.slice(0, 8)}`;
     const worktreePath = resolve(this.worktreeRootDir, `${safePipelineId}-${safeFTaskId}-${token}`);
     const worktreeProjectId = `ftask-${token}`;
 

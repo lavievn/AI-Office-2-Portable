@@ -1,11 +1,14 @@
+import { randomUUID } from 'node:crypto';
 // Phase 4 — Real Functional Test Suite (Tests 1–7)
-// Runs against the LIVE AI Office 2.0 server and REAL local GGUF model (zero mocks).
+// Runs against the LIVE Petrichor server and REAL local GGUF model (zero mocks).
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { join, resolve } from 'node:path';
 
 const PORT = 4811;
-const TOKEN = 'functional-test-token-ai-office-2';
+const dashboardUser = 'fixture';
+const dashboardPassword = randomUUID();
+const TOKEN = 'functional-test-token-petrichor';
 const BASE = `http://127.0.0.1:${PORT}`;
 const TEST_DB = 'data/test-functional.db';
 const TEST_WS = resolve('workspaces/test-functional');
@@ -37,6 +40,16 @@ async function api(path: string, opts: { method?: string; body?: unknown } = {})
   return data;
 }
 
+// process.kill(-pid) signals a POSIX process group; on Windows it throws, which used to
+// leave the test server running and break the persistence restart (Test 6).
+function killServerTree(pid: number, signal: NodeJS.Signals) {
+  if (process.platform === 'win32') {
+    try { spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch {}
+    return;
+  }
+  try { process.kill(-pid, signal); } catch {}
+}
+
 async function startServer(): Promise<ChildProcess> {
   // Verify port is not already occupied by an orphaned server
   try {
@@ -49,8 +62,14 @@ async function startServer(): Promise<ChildProcess> {
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/server.ts'], {
     detached: true,
     env: {
-      ...process.env,
+      // This suite can run from an Office worker with production credentials in its environment.
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) =>
+        /^(Path|SystemRoot|ComSpec|PATHEXT|USERPROFILE|HOME|APPDATA|LOCALAPPDATA|ProgramFiles(?:\(x86\))?|OS|WINDIR|TEMP|TMP|TMPDIR)$/i.test(name))),
+      MCP_OAUTH_ENABLED: 'false',
+      LIVE_VIEWER_SYNC_ENABLED: 'false',
       PORT: String(PORT),
+      DASHBOARD_USER: dashboardUser,
+      DASHBOARD_PASSWORD: dashboardPassword,
       HOST: '127.0.0.1',
       OFFICE_TOKEN: TOKEN,
       DB_PATH: TEST_DB,
@@ -67,16 +86,16 @@ async function startServer(): Promise<ChildProcess> {
     } catch {}
     await sleep(300);
   }
-  try { if (child.pid) process.kill(-child.pid, 'SIGKILL'); } catch {}
+  if (child.pid) killServerTree(child.pid, 'SIGKILL');
   throw new Error(`Server failed to start on port ${PORT}. stderr:\n${stderr}`);
 }
 
 async function stopServer(child: ChildProcess) {
   if (!child.pid) return;
-  try { process.kill(-child.pid, 'SIGTERM'); } catch {}
+  killServerTree(child.pid, 'SIGTERM');
   await new Promise<void>(resolveDone => {
     const t = setTimeout(() => {
-      try { if (child.pid) process.kill(-child.pid, 'SIGKILL'); } catch {}
+      if (child.pid) killServerTree(child.pid, 'SIGKILL');
       resolveDone();
     }, 3000);
     child.once('exit', () => { clearTimeout(t); resolveDone(); });
@@ -122,8 +141,12 @@ async function run() {
 
   try {
     // Pre-check: Dashboard HTML & Provider probe
-    const html = await (await fetch(`${BASE}/`)).text();
-    if (!html.includes('AI Office 2.0')) throw new Error('Dashboard HTML did not render');
+    const dashboard = await fetch(`${BASE}/`, {
+      headers: { authorization: 'Basic ' + Buffer.from(dashboardUser + ':' + dashboardPassword).toString('base64') },
+    });
+    if (!dashboard.ok) throw new Error(`Dashboard HTTP ${dashboard.status}`);
+    const html = await dashboard.text();
+    if (!html.includes('Petrichor')) throw new Error('Dashboard HTML did not render');
     const prov = await api('/providers');
     const local = prov.providers.find((p: any) => p.id === 'local-openai');
     console.log('Provider probe local-openai:', local);
@@ -142,7 +165,17 @@ async function run() {
     });
     console.log('Created test project:', project.id);
 
-    // Ensure assistant has bypassPermissions or simple chat for Test 1
+    // Production seeds can include CLI agents. Keep execution and failover inside the local fixture.
+    const localAgents = new Set(['assistant', 'dev', 'reviewer']);
+    for (const agent of await api('/agents')) {
+      await api('/agents/' + encodeURIComponent(agent.id), {
+        method: 'PATCH',
+        body: localAgents.has(agent.id)
+          ? { provider: 'local-openai', baseUrl: process.env.LOCAL_LLM_URL ?? 'http://127.0.0.1:1234/v1',
+              model: 'auto', fallbackAgentId: null }
+          : { provider: 'observer', fallbackAgentId: null },
+      });
+    }
     await api('/agents/assistant', {
       method: 'PATCH',
       body: { permissionMode: 'plan', maxSteps: 4 },
@@ -207,7 +240,7 @@ async function run() {
           projectId: project.id,
           agentId: 'dev',
           title: 'Test 3 - Create File Output',
-          prompt: 'Use the write_file tool to create a new file named "status_report.md" containing a heading "# Status Report" and the exact line "AI Office 2.0 real file creation verified." Then confirm once written.',
+          prompt: 'Use the write_file tool to create a new file named "status_report.md" containing a heading "# Status Report" and the exact line "Petrichor real file creation verified." Then confirm once written.',
         },
       });
       const d3 = await waitForTask(t3.id);

@@ -102,7 +102,7 @@ export function totp(secret: string, step: number) {
     offset = digest[19] & 15;
   return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1000000).padStart(6, '0');
 }
-export const HUB_COOKIE = '__Host-ai-office-hub';
+export const HUB_COOKIE = '__Host-petrichor-hub';
 export type HubSession = {
   principal: HubPrincipal;
   sessionHash: string;
@@ -531,7 +531,7 @@ export class HubSecurity {
     this.audit(actor.id, 'totp-enroll', 'pending');
     return {
       secret,
-      uri: `otpauth://totp/${encodeURIComponent('AI Office:' + user.username)}?secret=${secret}&issuer=AI%20Office&algorithm=SHA1&digits=6&period=30`,
+      uri: `otpauth://totp/${encodeURIComponent('Petrichor:' + user.username)}?secret=${secret}&issuer=AI%20Office&algorithm=SHA1&digits=6&period=30`,
     };
   }
   confirmTotp(actor: HubPrincipal, code: string) {

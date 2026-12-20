@@ -1,6 +1,6 @@
-# Decentralized Peer-to-Peer Agent Governance (AI Office 2.0)
+# Decentralized Peer-to-Peer Agent Governance (Petrichor)
 
-> Implements **Owner Directive — Decentralized Agent Governance & Continuous Development** across AI Office 2.0 and all managed projects (including `lavievn/IdleGame` R16 and `lavievn/IdleGame-25D`).
+> Implements **Owner Directive — Decentralized Agent Governance & Continuous Development** across Petrichor and all managed projects (including `example-org/game` R16 and `example-org/game-25D`).
 
 ---
 
@@ -8,7 +8,7 @@
 
 | Deliverable (§23) | Status | Evidence / Code Reference |
 | --- | --- | --- |
-| 1. Shared governance rules | **NEWLY IMPLEMENTED** | `src/adapters/common.ts` (`coreCodingRules` SHA-256 `69b770352962074a5f3eb5449b39236f032086ebe511e15fce98fe9cc8e1533c`), `docs/CORE_SKILLS.md`, this document, `IdleGame-25D/AGENTS.md` |
+| 1. Shared governance rules | **NEWLY IMPLEMENTED** | `src/adapters/common.ts` (`coreCodingRules` SHA-256 `69b770352962074a5f3eb5449b39236f032086ebe511e15fce98fe9cc8e1533c`), `docs/CORE_SKILLS.md`, this document, `Game-25D/AGENTS.md` |
 | 2. Agent permission matrix | **NEWLY IMPLEMENTED** | §2 below + enforced in `src/orchestration/engine.ts` (`onOwnerDecision`, `onReviewSubmitted`, `coordinator.decision`) and `src/communicationRoutes.ts` |
 | 3. Dynamic role assignment policy | **NEWLY IMPLEMENTED** | `OrchestrationEngine.selectEligibleAgent()` in `src/orchestration/engine.ts` (`DynamicRole`: `initiator`, `implementer`, `reviewer`, `coordinator`, `integrator`, `verifier`, `recovery`) |
 | 4. Task delegation policy | **NEWLY IMPLEMENTED** | `OrchestrationEngine.delegatePeerWork()` + `POST /api/orchestration/delegate` (requires `scope`, `reason`, `acceptanceCriteria`, `evidence`; bounded `maxDelegationDepth=4`) |
@@ -82,7 +82,7 @@ Triggers: quota hold/exhaustion (`HOLD`/`HARD_LIMIT`), worker offline/heartbeat 
 
 ## 6. Execution Leases & Monotonic Fencing Tokens
 
-Reuses AI Office's existing SQLite database (`orch_leases`, `orch_lease_audit`) — **no second scheduler or sidecar**.
+Reuses Petrichor's existing SQLite database (`orch_leases`, `orch_lease_audit`) — **no second scheduler or sidecar**.
 - **Lease types:** `task`, `coordination`, `integration`, `worktree`, `build`, `unity`, `save_migration`, `deployment`.
 - **Lifecycle:** `acquireLease` → `renewLease` (heartbeat) → `releaseLease` | `expireStaleLeases` | `takeoverLease` (revokes prior lease and increments `fencing_token = MAX + 1`).
 - **Fencing enforcement:**
@@ -116,7 +116,7 @@ Reuses AI Office's existing SQLite database (`orch_leases`, `orch_lease_audit`) 
 2. **Mandatory Failover Tests A–J:** `npm run test:governance` (`scripts/decentralized-governance.test.ts`) → **10/10 PASS** (covering Tests A, B, C, D, E, F, G, H, I, J against real SQLite + process restart).
 3. **Full Hub, Orchestration & Quota Guardian suite:** `npm run test:hub` → **122/122 PASS** (including Claude expired-window recovery regression & `UNMANAGED` pool mode).
 4. **Per-agent instruction injection coverage:** `node --experimental-test-module-mocks --test scripts/core-skills.test.mjs` → **12/12 PASS** across all 11 registered agents + `future-worker`.
-5. **Live server smoke verification:** Verified after restarting AI Office on `http://127.0.0.1:4800` via live REST calls exercising `/api/orchestration/leases/*` (acquire → takeover monotonic token 1→2 → stale token 1 rejected → release), `/api/orchestration/delegate` (duplicate fingerprint protection), and `/api/communication/context` (real lease visibility).
+5. **Live server smoke verification:** Verified after restarting Petrichor on `http://127.0.0.1:4800` via live REST calls exercising `/api/orchestration/leases/*` (acquire → takeover monotonic token 1→2 → stale token 1 rejected → release), `/api/orchestration/delegate` (duplicate fingerprint protection), and `/api/communication/context` (real lease visibility).
 
 ---
 
@@ -125,13 +125,13 @@ Reuses AI Office's existing SQLite database (`orch_leases`, `orch_lease_audit`) 
 - **Migration:** Automatic, additive, idempotent on startup inside `OrchestrationStore` constructor (`PRAGMA table_info(orch_workflows)` adds missing columns; `CREATE TABLE IF NOT EXISTS orch_leases / orch_lease_audit`). Existing workflows, tasks, reviews, and events are untouched.
 - **Rollback:**
   1. Disable orchestration without data loss at runtime via `POST /api/orchestration/flag` with `{"enabled": false}`.
-  2. Or `git revert` the governance commit on `integration/comm-hub-20261212` and restart AI Office — additive SQLite columns/tables are safely ignored by older code, and `data/quota-guardian.json` retains `disabledPools: ["claude-default"]`.
+  2. Or `git revert` the governance commit on `integration/comm-hub-20261212` and restart Petrichor — additive SQLite columns/tables are safely ignored by older code, and `data/quota-guardian.json` retains `disabledPools: ["claude-default"]`.
 
 ---
 
 ## 11. Known Remaining Limitations
 
 1. **External CLI / Desktop workers (`claude-desktop`, WSL `neon-*`)** do not stream continuous heartbeats unless polling MCP/REST; lease expiration relies on configured TTL + explicit renewal or peer takeover.
-2. **Worktree git-level isolation** is enforced by policy & `worktree` lease checks inside AI Office, not by OS filesystem locks — agents running outside Office API must still honor `Tools/UnityLock.ps1` and isolated worktrees.
+2. **Worktree git-level isolation** is enforced by policy & `worktree` lease checks inside Petrichor, not by OS filesystem locks — agents running outside Office API must still honor `Tools/UnityLock.ps1` and isolated worktrees.
 3. **UI visualization** of individual `orch_leases` rows on the Overview HTML table is exposed in JSON via `/api/communication/context` and `/api/orchestration/leases`; a dedicated interactive Lease Audit UI panel can be added later if desired without changing backend APIs.
 4. **Claude quota telemetry:** `claude-default` currently runs in `UNMANAGED` mode (`config.disabledPools: ["claude-default"]`) per Owner authorization because Claude lacks a reliable live numeric quota API.

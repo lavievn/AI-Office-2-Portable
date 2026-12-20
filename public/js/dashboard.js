@@ -1,4 +1,4 @@
-// AI Office 2.0 Control Dashboard Client
+// Petrichor Control Dashboard Client
 // Strictly reflects real backend state over REST + WebSocket (zero simulated data).
 
 import { presentAgent } from './agent-dialogues.js?v=office-fun-r2b';
@@ -427,7 +427,11 @@ function renderQuotaGuardianCard() {
             const wWk = (p.windows || []).find(w => w.windowId === 'weekly');
             const isUnlim = p.state === 'UNLIMITED';
             const tierBadge = p.accountTier ? ` <span class="qg-tier">${esc(p.accountTier)}</span>` : '';
-            const note = p.holdReason || p.source || '—';
+            const baseNote = p.holdReason || p.source || '—';
+            const fullNote = p.accountEmail ? `${p.accountEmail} · ${baseNote}` : baseNote;
+            const noteHtml = p.accountEmail
+              ? `<span style="color:var(--text);font-weight:500">${esc(p.accountEmail)}</span><br><span class="muted">${esc(baseNote.slice(0, 56))}</span>`
+              : esc(baseNote.slice(0, 64));
             return `
               <tr>
                 <td><strong>${esc(p.agentIds.join(', ') || p.poolId)}</strong>${tierBadge}</td>
@@ -435,7 +439,7 @@ function renderQuotaGuardianCard() {
                 <td>${renderQuotaBar(w5h, isUnlim)}</td>
                 <td>${renderQuotaBar(wWk, isUnlim)}</td>
                 <td class="qg-reset" data-qg-reset="${esc(p.poolId)}"><strong></strong><span></span><small></small></td>
-                <td class="muted qg-note" title="${esc(note)}">${esc(note.slice(0, 64))}</td>
+                <td class="muted qg-note" title="${esc(fullNote)}">${noteHtml}</td>
                 <td>${renderQuotaCheckCell(p)}</td>
               </tr>
             `;
@@ -527,7 +531,7 @@ function renderOverview() {
     ${(state.externalClaims?.claims?.length) ? `
       <div class="card" style="border-color:rgba(56,189,248,.45); background:rgba(56,189,248,.06); margin-bottom:14px">
         <div class="space-between" style="margin-bottom:6px">
-          <strong style="color:#38bdf8">⚡ Antigravity (Neon) — Task đang chạy song song (${state.externalClaims.claims.filter(c => c.status === 'in_progress').length} active / ${state.externalClaims.claims.length} total · branch <span class="mono">${esc(state.externalClaims.branch || 'ai-office/claims')}</span>)</strong>
+          <strong style="color:#38bdf8">⚡ Antigravity (Neon) — Task đang chạy song song (${state.externalClaims.claims.filter(c => c.status === 'in_progress').length} active / ${state.externalClaims.claims.length} total · branch <span class="mono">${esc(state.externalClaims.branch || 'petrichor/claims')}</span>)</strong>
           <button class="btn sm" id="btn-sync-claims">Sync Git Claims</button>
         </div>
         ${state.externalClaims.claims.map(c => `
@@ -621,7 +625,7 @@ function renderOverview() {
         </div>
       </div>
       ${state.handoffs === null ? `<div class="muted">Syncing GitHub handoffs in background…</div>` : state.handoffs?.error ? `<div class="err-box">${esc(state.handoffs.error)}</div>` : !state.handoffs?.repo ? `
-        <div class="muted">${esc(state.handoffs?.note || 'Add a GitHub Repo URL to a Project (e.g. https://github.com/your-org/your-repo) to sync handoffs.')}</div>
+        <div class="muted">${esc(state.handoffs?.note || 'Add a GitHub Repo URL to a Project (e.g. https://github.com/example-org/game) to sync handoffs.')}</div>
       ` : `
         <div style="margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.08)">
           <div class="space-between" style="margin-bottom:6px">

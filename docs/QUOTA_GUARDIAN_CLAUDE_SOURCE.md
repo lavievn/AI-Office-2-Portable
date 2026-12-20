@@ -9,7 +9,7 @@ Pool `claude-default`, shared by claude-desktop and claude-cli. Before this chan
    - An `allowed` event seen after the reset counts as verified recovery. One seen before the reset never clears the limit.
 2. **Statusline snapshot (opt-in).** Claude Code documents `rate_limits.five_hour|seven_day.used_percentage` (0..100) and `resets_at` (epoch seconds) in the statusline stdin JSON, for Pro, Max and Ultra plans, after the session's first API response. `scripts/claude-statusline-quota.mjs` writes only those fields to `data/claude-rate-limits.json`, and the poller reads that file. A snapshot older than `staleAfterMs` (30 min) is ignored.
    - **The Owner has to enable it.** The office never edits `~/.claude/settings.json`. Add this to the settings:
-     `"statusLine": {"type":"command","command":"node \"<AI-Office-2-Root>/scripts/claude-statusline-quota.mjs\""}`.
+     `"statusLine": {"type":"command","command":"node \"<petrichor-root>/scripts/claude-statusline-quota.mjs\""}`.
      It is the only source that also covers Claude Desktop and interactive CLI usage outside the office.
 3. **Fallback without numbers.** A rate-limit error from a Claude run sets HARD_LIMIT. The reset time comes from `|<epoch>`, `resets 3pm`, `resets at 3:30pm`, `resets in 1h 20m` or an ISO time in the error text. The office's cooldown uses the later of the parsed reset and the known reset.
    - After the reset, the pool moves to AWAITING_VERIFICATION. **Exactly one real queued task** is let through as the verification run: `canDispatch` with a task holds the `verificationRun` slot for 45 minutes. Checks without a task stay blocked.

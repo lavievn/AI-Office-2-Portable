@@ -1,4 +1,4 @@
-// One-command 4-tier hybrid team preset applier for AI Office 2.0.
+// One-command 4-tier hybrid team preset applier for Petrichor.
 // Default (Quota-Optimized Codex + Local Hybrid):
 //   - dev        : Codex CLI (primary heavy coder & local build/CLI runner — Sol @ medium) -> fallback: dev-api
 //   - dev-api    : Codex CLI (high-volume parallel coder/auditor — Luna @ max, ~10-20x lower quota) -> fallback: dev
@@ -23,7 +23,7 @@ const TOKEN = process.env.OFFICE_TOKEN
   || (existsSync('data/.office-token') ? readFileSync('data/.office-token', 'utf8').trim() : '');
 
 if (!TOKEN) {
-  console.error('Error: AI Office 2.0 token not found. Make sure AI Office 2.0 is running first.');
+  console.error('Error: Petrichor token not found. Make sure Petrichor is running first.');
   process.exit(1);
 }
 
@@ -205,7 +205,7 @@ async function main() {
       permissionMode: 'bypassPermissions',
       maxSteps: 25,
       fallbackAgentId: 'dev',
-      systemPrompt: 'Equal Peer Co-Lead alongside Codex (PM/Dev). Claims, executes, reviews, and hands off shared tasks via AI Office MCP Bridge (`office_worker_inbox` / `office_worker_claim` / `office_worker_complete`) and runs local Unity builds/tests when connected on Windows.',
+      systemPrompt: 'Equal Peer Co-Lead alongside Codex (PM/Dev). Claims, executes, reviews, and hands off shared tasks via Petrichor MCP Bridge (`office_worker_inbox` / `office_worker_claim` / `office_worker_complete`) and runs local Unity builds/tests when connected on Windows.',
     },
     {
       id: 'neon-cloud',

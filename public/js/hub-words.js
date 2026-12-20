@@ -1,10 +1,10 @@
 // Exact interface labels only. English and Vietnamese.
 export const labels = [
-  ['Communication Hub · AI Office', 'Trung tâm liên lạc · AI Office'],
-  ['AI Office dashboard', 'Bảng điều khiển AI Office'],
+  ['Communication Hub · Petrichor', 'Trung tâm liên lạc · Petrichor'],
+  ['Petrichor dashboard', 'Bảng điều khiển Petrichor'],
   ['Control dashboard', 'Bảng điều khiển'],
   ['3D office', 'Văn phòng 3D'],
-  ['AI OFFICE / WORKSPACE', 'AI OFFICE / VĂN PHÒNG'],
+  ['PETRICHOR / WORKSPACE', 'PETRICHOR / VĂN PHÒNG'],
   ['Communication', 'Trò chuyện'],
   ['CHANNELS', 'KÊNH'],
   ['Communication channels', 'Kênh trò chuyện'],
@@ -114,8 +114,8 @@ export const labels = [
   ['Sign out', 'Đăng xuất'],
   ['Manage', 'Quản lý'],
   ['Revoke sessions', 'Thu hồi phiên'],
-  ['Sign in · AI Office', 'Đăng nhập · AI Office'],
-  ['AI OFFICE / SECURE WORKSPACE', 'AI OFFICE / KHÔNG GIAN BẢO MẬT'],
+  ['Sign in · Petrichor', 'Đăng nhập · Petrichor'],
+  ['PETRICHOR / SECURE WORKSPACE', 'PETRICHOR / KHÔNG GIAN BẢO MẬT'],
   ['Your office.', 'Văn phòng của bạn.'],
   ['Your direction.', 'Bạn điều hành.'],
   [
@@ -174,7 +174,7 @@ export const labels = [
   ['Loading…', 'Đang tải…'],
   ['Select an explicit message project first.', 'Hãy chọn dự án trước.'],
   ['Select one or more agents.', 'Hãy chọn ít nhất một agent.'],
-  ['AI Office 2.0 — Control Dashboard', 'AI Office 2.0 — Bảng điều khiển'],
+  ['Petrichor — Control Dashboard', 'Petrichor — Bảng điều khiển'],
   ['Local-First Multi-Agent Workspace', 'Không gian làm việc đa agent'],
   ['Overview', 'Tổng quan'],
   ['Communication Hub', 'Trò chuyện'],

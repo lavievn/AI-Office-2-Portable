@@ -1,4 +1,4 @@
-// Real workspace-jailed tool execution engine for AI Office 2.0 tool-calling agents.
+// Real workspace-jailed tool execution engine for Petrichor tool-calling agents.
 // Enforces path sandboxing, agent allowedTools, permissionMode approval gates, and real error reporting.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { exec, execFile } from 'node:child_process';

@@ -1,4 +1,4 @@
-// Token Economy, Sliding-Window Context Compaction, and Per-Task Budget Guard for AI Office 2.0.
+// Token Economy, Sliding-Window Context Compaction, and Per-Task Budget Guard for Petrichor.
 // Prevents quadratic O(N^2) token blowups in multi-step tool-calling loops and enforces
 // Karpathy Surgical Changes + Selective Reading discipline across all cloud & Codex agents.
 import { existsSync } from 'node:fs';

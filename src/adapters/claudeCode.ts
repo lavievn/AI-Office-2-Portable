@@ -145,8 +145,9 @@ export const claudeCodeAdapter: AgentAdapter = {
             }],
           }],
         },
-        // Dự phòng nếu CLI vẫn hỏi quyền sau hook
-        canUseTool: async (toolName, toolInput) => {
+        // Dự phòng nếu CLI vẫn hỏi quyền sau hook. Với bypassPermissions SDK không bao giờ
+        // gọi callback này (chỉ in cảnh báo CLAUDE_SDK_CAN_USE_TOOL_SHADOWED) nên bỏ qua.
+        canUseTool: mode === 'bypassPermissions' ? undefined : async (toolName, toolInput) => {
           const r = await ctx.requestPermission(toolName, toolInput);
           return r.allow
             ? { behavior: 'allow', updatedInput: toolInput }

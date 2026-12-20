@@ -59,8 +59,8 @@ export function createHubRuntime(
       /* public gate remains closed */
     }
   }
-  const gateOpen = (req: IncomingMessage) =>
-    localRequest(req) || !!(security && remoteEnabled && clean && security.remoteGateValid(commitSha));
+  const remoteReleaseApproved = () => !!(security && remoteEnabled && clean && security.remoteGateValid(commitSha));
+  const gateOpen = (req: IncomingMessage) => localRequest(req) || remoteReleaseApproved();
   if (!security)
     app.use((req, res, next) => {
       if (!localRequest(req) && /^\/(?:api\/)?communication(?:[./]|$)/i.test(req.path))
@@ -130,6 +130,12 @@ export function createHubRuntime(
   }
   return {
     security,
+    oauthOutboundAllowed: () => remoteReleaseApproved(),
+    oauthRemoteAllowed: (req: Request) => {
+      if (!security) return true;
+      if (!gateOpen(req)) return false;
+      try { security.assertTransport(req); return true; } catch { return false; }
+    },
     allowHost: (req: Request) =>
       !!security && security.secure(req) && security.origins.has(`https://${req.headers.host}`),
     apiBoundary: (req: Request, res: Response, next: NextFunction) => {

@@ -7,7 +7,7 @@ import { publishViewer } from '../src/liveViewerSync.ts';
 // Load credentials only into memory. Never log HTTP bodies or environment values.
 const envFile = resolve(process.env.VIEWER_ENV_FILE || process.argv[2] || '.env');
 config({path:envFile, quiet:true});
-if(!process.env.LIVE_VIEWER_GIT_REMOTE?.trim()) throw Error('LIVE_VIEWER_GIT_REMOTE must be configured in .env');
+if(!process.env.LIVE_VIEWER_GIT_REMOTE || process.env.LIVE_VIEWER_GIT_REMOTE !== process.env.LIVE_VIEWER_EXPECTED_REMOTE) throw Error('Set LIVE_VIEWER_GIT_REMOTE and the matching LIVE_VIEWER_EXPECTED_REMOTE');
 const base = 'http://127.0.0.1:4800';
 const lock = resolve(dirname(envFile), '.viewer-daemon.lock');
 let owned = false;

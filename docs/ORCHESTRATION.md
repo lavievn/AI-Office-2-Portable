@@ -125,7 +125,7 @@ The views in `/api/orchestration/execution` are `executing`, `awaiting-claim`, `
   - `pull_request.synchronize/opened` and `push` become `revision.pushed`.
   - `check_suite.completed` becomes `checks.completed` (audit only).
   - `issue_comment` becomes `github.comment`, which is audit only and **never parsed for commands**.
-- No self-trigger loops. Events by `*[bot]`, by logins in `ORCH_GITHUB_BOT_LOGINS`, or with the `<!-- ai-office -->` marker are dropped. Pushes made while a workflow is REWORK_REQUIRED, IMPLEMENTING or INTEGRATING do not start a new review round.
+- No self-trigger loops. Events by `*[bot]`, by logins in `ORCH_GITHUB_BOT_LOGINS`, or with the `<!-- petrichor -->` marker are dropped. Pushes made while a workflow is REWORK_REQUIRED, IMPLEMENTING or INTEGRATING do not start a new review round.
 - Owner directives never come from GitHub. `owner.decision` is accepted only from `source='owner'`, which only the `x-owner-token` route produces.
 
 ## 6. Reconciliation job

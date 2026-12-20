@@ -1,6 +1,6 @@
 #requires -Version 7
 <#
-AI Office 2.0 - Agent auto-resume runner (scheduler v0).
+Petrichor - Agent auto-resume runner (scheduler v0).
 Triggered by Windows Task Scheduler. Reads one schedule from data/scheduler/schedules.json.
 
 Steps:
@@ -8,7 +8,7 @@ Steps:
 - Probe Claude Code readiness and classify the outcome as quota, auth, network or process.
 - Retry every N minutes for at most M attempts.
 - Resume the saved session, or run a probe only when the schedule's type is 'probe-test'.
-- Log every step and post progress to AI Office.
+- Log every step and post progress to Petrichor.
 
 The office token is read from data/.office-token and is never logged.
 #>

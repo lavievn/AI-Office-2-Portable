@@ -11,7 +11,7 @@ The guide is for codex-0/1/2, claude-cli, claude-desktop, neon, neon-2/3/4 and n
 
 ## Reply protocol by wake kind
 
-Every wake prompt starts with `[AI-OFFICE WAKE · <KIND>] workflow <id> · "<title>" · rev N`. It contains the checkpoint (branch@SHA), review results, acceptance criteria and the next action.
+Every wake prompt starts with `[PETRICHOR WAKE · <KIND>] workflow <id> · "<title>" · rev N`. It contains the checkpoint (branch@SHA), review results, acceptance criteria and the next action.
 
 | Kind | Last lines of your report |
 |---|---|
@@ -54,7 +54,7 @@ Nothing to configure. The office spawns or resumes your session when the wake ta
 ```
 POST /api/orchestration/workflows
 {
-  "title": "UI Fidelity V6", "projectId": "idlegame-r15-living-world", "taskType": "ui",
+  "title": "UI Fidelity V6", "projectId": "game-r15-living-world", "taskType": "ui",
   "responsibleAgentId": "codex-1", "branch": "feat/r16-ui-fidelity-v2",
   "acceptanceCriteria": ">=90% mockup parity on 3 screens; EditMode green; no 800x450 overflow",
   "brief": "...", "startAt": "implement",

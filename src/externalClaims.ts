@@ -1,7 +1,7 @@
-// Shared Git Claim / Active-Workboard Reader for Multi-AI Coordination (e.g. Antigravity Neon + AI Office 2.0).
-// Reads `.ai-office/active-claims.json` from:
-//   1. Dedicated lightweight Git branch (`ai-office/claims` by default) via `gh api` (no pollution of main/integration)
-//   2. Local project workspace (`<workspace>/.ai-office/active-claims.json`) as instant offline fallback
+// Shared Git Claim / Active-Workboard Reader for Multi-AI Coordination (e.g. Antigravity Neon + Petrichor).
+// Reads `.petrichor/active-claims.json` from:
+//   1. Dedicated lightweight Git branch (`petrichor/claims` by default) via `gh api` (no pollution of main/integration)
+//   2. Local project workspace (`<workspace>/.petrichor/active-claims.json`) as instant offline fallback
 //
 // Used by:
 //   - Dashboard UI (`GET /api/external-claims`) to display what Neon / external agents are actively executing
@@ -38,8 +38,8 @@ interface ClaimsFile {
   claims?: Partial<ExternalClaim>[];
 }
 
-const CLAIMS_FILE_PATH = '.ai-office/active-claims.json';
-const CLAIMS_BRANCH = (process.env.CLAIMS_BRANCH || 'ai-office/claims').trim();
+const CLAIMS_FILE_PATH = '.petrichor/active-claims.json';
+const CLAIMS_BRANCH = (process.env.CLAIMS_BRANCH || 'petrichor/claims').trim();
 const CACHE_TTL_MS = Math.max(15_000, Number(process.env.CLAIMS_POLL_SEC ?? 45) * 1000);
 
 let cachedClaims: ExternalClaim[] = [];
@@ -116,7 +116,7 @@ async function fetchRemoteClaimsFile(repoSlug: string, meta: { projectId?: strin
   }
 }
 
-/** Refresh external claims across all configured projects (remote `ai-office/claims` branch + local fallback). */
+/** Refresh external claims across all configured projects (remote `petrichor/claims` branch + local fallback). */
 export async function fetchAllExternalClaims(force = false): Promise<{ updatedAt: number; claims: ExternalClaim[]; branch: string }> {
   const now = Date.now();
   if (!force && lastFetchedAt > 0 && now - lastFetchedAt < CACHE_TTL_MS) {
@@ -137,7 +137,7 @@ export async function fetchAllExternalClaims(force = false): Promise<{ updatedAt
       seenRepos.add(slug);
       const remote = await fetchRemoteClaimsFile(slug, meta);
       for (const c of remote) {
-        // Remote `ai-office/claims` branch is authoritative when present
+        // Remote `petrichor/claims` branch is authoritative when present
         merged.set(`${slug}::${c.id}`, c);
       }
     }

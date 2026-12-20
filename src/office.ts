@@ -1,9 +1,10 @@
 // @ts-ignore Presentation data is shared with browser ES modules.
 import { presentAgent } from '../public/js/agent-dialogues.js';
-// Core AI Office 2.0 orchestrator: projects, agents, task queue, dependencies,
+// Core Petrichor orchestrator: projects, agents, task queue, dependencies,
 // pause/resume/cancel/retry, permission approvals, automatic review handoff, restart persistence.
-// Extended from linhvvn/ai-office (MIT).
 import { EventEmitter } from 'node:events';
+import { ExternalWorkerLeases } from './externalWorkerLeases.ts';
+import { channel } from 'node:diagnostics_channel';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
@@ -23,6 +24,7 @@ import { anthropicToolAgentAdapter, openAiToolAgentAdapter } from './adapters/to
 import { beginLocalCoderCommandTracking, endLocalCoderCommandTracking, localCoderCommandEscalated } from './localCoderCommandTracker.ts';
 import {
   completeExternalJob,
+  ExternalWorkerTerminalFailureError,
   emitExternalJobProgress,
   externalWorkerAdapter,
   findActiveExternalJob,
@@ -99,7 +101,7 @@ export function isQuotaOrRateLimitError(msg: string): boolean {
  * Parse reset wait duration from Codex/OpenAI/Gemini quota error text (e.g. "try again in 1h 23m",
  * "resets in 90 minutes", "resets at 2026-11-22T02:00:00Z").
  * - Custom relay/pool with depleted balance/auth uses POOL_EXHAUSTED_COOLDOWN_MIN (default 60m) so we don't hammer $0 keys.
- * - Custom relay with transient 503/overload uses RELAY_RETRY_MIN (default 5m) so AI Office keeps probing during Codex reset.
+ * - Custom relay with transient 503/overload uses RELAY_RETRY_MIN (default 5m) so Petrichor keeps probing during Codex reset.
  * - Default Codex CLI agents fall back to CODEX_QUOTA_WAIT_MIN (default 150m).
  */
 export function parseQuotaWaitMs(msg: string, agentOrProvider?: Pick<Agent, 'provider' | 'baseUrl'> | Provider): number {
@@ -164,11 +166,20 @@ export class Office extends EventEmitter implements OfficeApi {
   private observer: SessionObserver;
   readonly quotaGuardian: QuotaGuardian;
 
+  readonly externalLeases = process.env.EXTERNAL_WORKER_LEASE_AGENTS?.trim()
+    ? new ExternalWorkerLeases(db,process.env.EXTERNAL_WORKER_LEASE_AGENTS.split(',').map(s=>s.trim()).filter(Boolean),
+      Number(process.env.EXTERNAL_WORKER_MAX_CONCURRENT ?? 1),15*60*1000,Date.now,(taskId,agentId)=>{
+        const task=repo.getTask(taskId), agent=repo.getAgent(agentId);
+        if (!task || !agent || this.running.has(agentId) || this.getCooldown(agentId) || !this.quotaGuardian.canDispatch(agent,task).allowed)
+          throw new Error('Scheduler admission denied');
+      },process.env.EXTERNAL_WORKER_ACK_TEST_MODE==='true') : undefined;
+
   constructor() {
     super();
     this.quotaGuardian = new QuotaGuardian({
       onStateChanged: () => this.emit('changed'),
       onPoolWakeup: (poolId) => {
+        if (this.externalLeases) channel('office.external-worker.capacity').publish({db});
         this.emit('changed');
         queueMicrotask(() => this.pump());
         if (poolId) console.log(`⏰ [QuotaGuardian] Wakeup check triggered for pool "${poolId}"`);
@@ -183,6 +194,7 @@ export class Office extends EventEmitter implements OfficeApi {
     this.ensurePeerAgents();
     this.quotaGuardian.syncAgents(repo.listAgents());
     this.quotaGuardian.startScheduler();
+    this.on('task-finished',()=>{if(this.externalLeases) channel('office.external-worker.capacity').publish({db});});
     this.resumeInterrupted();
     this.housekeeping();
   }
@@ -204,7 +216,7 @@ export class Office extends EventEmitter implements OfficeApi {
       model: 'antigravity-local',
       baseUrl: null,
       cwd: null,
-      systemPrompt: 'Equal Peer Co-Lead alongside Codex (PM/Dev). Claims, shares, reviews, and interleaves tasks via AI Office MCP Bridge or REST API.',
+      systemPrompt: 'Equal Peer Co-Lead alongside Codex (PM/Dev). Claims, shares, reviews, and interleaves tasks via Petrichor MCP Bridge or REST API.',
       permissionMode: 'bypassPermissions',
       allowedTools: null,
       maxSteps: 25,
@@ -220,6 +232,7 @@ export class Office extends EventEmitter implements OfficeApi {
 
   /** Recover queued or interrupted tasks after server restart */
   private resumeInterrupted() {
+    this.externalLeases?.recover();
     const tasks = repo.interruptedTasks();
     let resumed = 0;
     for (const t of tasks) {
@@ -230,6 +243,11 @@ export class Office extends EventEmitter implements OfficeApi {
         t.result = t.error;
         t.finishedAt = Date.now();
         repo.updateTask(t);
+        continue;
+      }
+      if (this.externalLeases?.manages(t.agentId)) {
+        // Do not requeue, resume or execute uncertain external work after restart.
+        if (t.status === 'queued') this.queue.push(t);
         continue;
       }
       // An external-worker task that was only parked in the inbox never executed: a restart is not a resume.
@@ -315,6 +333,7 @@ export class Office extends EventEmitter implements OfficeApi {
 
   clearCooldown(agentId: string) {
     if (this.cooldowns.delete(agentId)) {
+      if (this.externalLeases) channel('office.external-worker.capacity').publish({db});
       this.emitEvent(agentId, 'system', 'Quota/rate-limit cooldown cleared manually');
       this.emit('changed');
       queueMicrotask(() => this.pump());
@@ -340,6 +359,7 @@ export class Office extends EventEmitter implements OfficeApi {
     const delay = Math.min(30 * 60_000, Math.max(500, earliest - now + 250));
     this.wakeupTimer = setTimeout(() => {
       this.wakeupTimer = undefined;
+      if (this.externalLeases) channel('office.external-worker.capacity').publish({db});
       const t = Date.now();
       let woke = 0;
       for (const [id, cd] of this.cooldowns.entries()) {
@@ -447,11 +467,13 @@ export class Office extends EventEmitter implements OfficeApi {
     const now = Date.now();
     const agents = repo.listAgents().map(a => {
       const cd = this.getCooldown(a.id);
+      const grant=this.externalLeases?.describe(a.id);
       return {
         ...presentAgent(a),
-        status: this.getStatus(a.id),
-        currentTask: this.running.get(a.id)?.task ?? null,
-        queued: this.queue.filter(t => t.agentId === a.id).length,
+        status: this.externalLeases?.manages(a.id)
+          ? (grant ? (grant.executing?'working':'waiting') : this.queue.some(t=>t.agentId===a.id && repo.getTask(t.id)?.status==='queued')?'queued':'idle') : this.getStatus(a.id),
+        currentTask: this.externalLeases?.manages(a.id) ? (grant?repo.getTask(grant.taskId)??null:null) : this.running.get(a.id)?.task ?? null,
+        queued: this.queue.filter(t => t.agentId === a.id && repo.getTask(t.id)?.status==='queued').length,
         cooldownUntil: cd?.until ?? null,
         cooldownReason: cd?.reason ?? null,
       };
@@ -632,10 +654,10 @@ export class Office extends EventEmitter implements OfficeApi {
   routeTask(
     title: string,
     prompt: string,
-    opts?: { allowExternalPeer?: boolean; fallbackAgentId?: string },
+    opts?: { allowExternalPeer?: boolean; fallbackAgentId?: string; candidateIds?: readonly string[] },
   ): AgentRouteDecision {
     const now = Date.now();
-    const views = repo.listAgents().map(agent => {
+    const views = repo.listAgents().filter(agent => !opts?.candidateIds || opts.candidateIds.includes(agent.id)).map(agent => {
       const cd = this.cooldowns.get(agent.id);
       const cooldownUntil = cd && cd.until > now ? cd.until : null;
       return {
@@ -685,7 +707,8 @@ export class Office extends EventEmitter implements OfficeApi {
       }
       if (opts.reviewerAgentId) requireContinuousAgent(policy, opts.reviewerAgentId);
     }
-    const fingerprint = createHash('sha256').update(JSON.stringify({ toAgentId, prompt, projectId: opts.projectId, reviewerAgentId: opts.reviewerAgentId })).digest('hex');
+    const fingerprint = createHash('sha256').update(JSON.stringify({ toAgentId, prompt, projectId: opts.projectId, reviewerAgentId: opts.reviewerAgentId,
+      ...(opts.dispatchKey?.startsWith('oauth:') ? { title: opts.title } : {}) })).digest('hex');
     if (opts.dispatchKey) {
       const receipt = repo.getDispatchReceipt(opts.dispatchKey);
       if (receipt) {
@@ -750,9 +773,18 @@ export class Office extends EventEmitter implements OfficeApi {
       needsReview: false,
       reviewReason: null,
     };
-    if (opts.dispatchKey) repo.insertTaskOnce(t, opts.dispatchKey, fingerprint);
-    else repo.insertTask(t);
+    const managed = this.externalLeases?.manages(toAgentId);
+    if (managed) db.exec('BEGIN IMMEDIATE');
+    try {
+      if (opts.dispatchKey) repo.insertTaskOnce(t, opts.dispatchKey, fingerprint);
+      else repo.insertTask(t);
+      if (managed) { this.externalLeases!.enqueue(t.id); db.exec('COMMIT'); }
+    } catch(error) { if (managed) db.exec('ROLLBACK'); throw error; }
     this.queue.push(t);
+    // Assignment is durable now, even while another task occupies this worker.
+    if ((agent.id === 'nhang' || managed) && agent.provider === 'external-worker' && projectId) {
+      channel('office.external-worker.assigned').publish({ db, agentId:agent.id, projectId, taskId:t.id });
+    }
 
     if (routeDecision) {
       this.emitEvent(
@@ -790,6 +822,7 @@ export class Office extends EventEmitter implements OfficeApi {
     const moved: Array<{ taskId: string; title: string; fromAgentId: string; toAgentId: string; reason: string }> = [];
 
     for (const task of this.queue) {
+      if (this.externalLeases?.manages(task.agentId)) continue;
       if (continuousTaskState(task)) continue;
       if (task.status !== 'queued') continue;
       if (opts?.fromAgentIds?.length && !fromSet.has(task.agentId.toLowerCase())) continue;
@@ -809,7 +842,7 @@ export class Office extends EventEmitter implements OfficeApi {
 
       if (!nextAgentId || nextAgentId === task.agentId) continue;
       const targetAgent = repo.getAgent(nextAgentId);
-      if (!targetAgent || targetAgent.provider === 'observer') continue;
+      if (!targetAgent || targetAgent.provider === 'observer' || this.externalLeases?.manages(targetAgent.id)) continue;
 
       const prevAgentId = task.agentId;
       task.agentId = targetAgent.id;
@@ -911,6 +944,7 @@ export class Office extends EventEmitter implements OfficeApi {
   retryTask(taskId: string): TaskRecord {
     const old = repo.getTask(taskId);
     if (!old) throw new Error('Task not found');
+    if (this.externalLeases?.manages(old.agentId) && db.prepare("SELECT 1 FROM external_worker_leases WHERE task_id=? AND state IN ('active','recovery')").get(old.id)) throw new Error('Reconcile previous external execution before retry');
     if (continuousTaskState(old)) throw new Error('Continuous retries use Lead work_key and explicit attempt, max two repairs');
     if (old.status === 'running' || old.status === 'queued') {
       throw new Error(`Task is already ${old.status}`);
@@ -1019,7 +1053,7 @@ export class Office extends EventEmitter implements OfficeApi {
     if (agent.id !== 'local-coder') return full;
 
     const gitRoot = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: full, encoding: 'utf8' }).trim();
-    const worktreeRoot = resolve(process.env.LOCAL_CODER_WORKTREE_ROOT || resolve(process.cwd(), '..', '.ai-office-data', 'local-coder-worktrees'));
+    const worktreeRoot = resolve(process.env.LOCAL_CODER_WORKTREE_ROOT || resolve(process.cwd(), '..', '.petrichor-data', 'local-coder-worktrees'));
     mkdirSync(worktreeRoot, { recursive: true });
     const isolated = mkdtempSync(resolve(worktreeRoot, 'task-'));
     execFileSync('git', ['-C', gitRoot, 'worktree', 'add', '--detach', isolated, 'HEAD'], { encoding: 'utf8' });
@@ -1028,10 +1062,24 @@ export class Office extends EventEmitter implements OfficeApi {
     return workspace;
   }
 
+  retireQueuedTask(taskId: string) {
+    const index = this.queue.findIndex(task => task.id === taskId);
+    if (index >= 0) {
+      const [{ agentId }] = this.queue.splice(index, 1);
+      if (!this.running.has(agentId) && !this.queue.some(task => task.agentId === agentId)) this.setStatus(agentId, 'idle');
+    }
+    this.emit('changed');
+    queueMicrotask(() => this.pump());
+  }
+
   private pump() {
     // Fail any queued tasks whose dependency failed or was cancelled
     for (let i = this.queue.length - 1; i >= 0; i--) {
       const t = this.queue[i];
+      if (repo.getTask(t.id)?.status !== 'queued') {
+        this.queue.splice(i, 1);
+        continue;
+      }
       if (!t.dependsOn) continue;
       const dep = repo.getTask(t.dependsOn);
       if (!dep || dep.status === 'failed' || dep.status === 'cancelled') {
@@ -1049,6 +1097,7 @@ export class Office extends EventEmitter implements OfficeApi {
     while (this.activeCount() < MAX_CONCURRENT) {
       // Proactively reroute queued tasks whose assigned agent is currently in quota cooldown
       for (const qTask of this.queue) {
+        if (this.externalLeases?.manages(qTask.agentId)) continue;
         if (continuousTaskState(qTask)) continue;
         if (qTask.dependsOn) {
           const dep = repo.getTask(qTask.dependsOn);
@@ -1093,6 +1142,7 @@ export class Office extends EventEmitter implements OfficeApi {
       const idx = this.queue.findIndex(t => {
         const policy = continuousTaskState(t);
         if (policy && (!policy.enabled || Date.now() >= policy.expiresAt || continuousRecordedTokens(policy) >= policy.maxRecordedTokens || !policy.agentIds.includes(t.agentId) || repo.getAgent(t.agentId)?.provider !== 'claude-code')) return false;
+        if (this.externalLeases?.manages(t.agentId)) return false;
         if (this.running.has(t.agentId)) return false;
         if (this.getCooldown(t.agentId)) {
           this.scheduleCooldownWakeup();
@@ -1111,7 +1161,7 @@ export class Office extends EventEmitter implements OfficeApi {
       });
       if (idx < 0) return;
       const [task] = this.queue.splice(idx, 1);
-      void this.execute(task);
+      if (repo.getTask(task.id)?.status === 'queued') void this.execute(task);
     }
   }
 
@@ -1294,7 +1344,7 @@ export class Office extends EventEmitter implements OfficeApi {
       ? `[Auto-Failover Notice] Previous agent (${task.failoverHistory[task.failoverHistory.length - 1]}) hit a limit/error${prevReason ? ` (${prevReason.slice(0, 120)})` : ''}. Go straight to the target files named in the task (check git status at most once if needed — do NOT browse unrelated directories).\n\n`
       : '';
     const basePrompt = task.resumes && agent.sessionId
-      ? `The AI Office server restarted while this task was in progress. Inspect the workspace and finish any remaining steps.\n\nOriginal task:\n${task.prompt}`
+      ? `The Petrichor server restarted while this task was in progress. Inspect the workspace and finish any remaining steps.\n\nOriginal task:\n${task.prompt}`
       : task.prompt;
     const prompt = `${failoverBanner}${basePrompt}`;
 
@@ -1383,11 +1433,12 @@ export class Office extends EventEmitter implements OfficeApi {
       }
     } catch (e: any) {
       const commandEscalation = agent.id === 'local-coder' && localCoderCommandEscalated(workspace);
-      const cancelled = abort.signal.aborted && !commandEscalation;
+      const terminal = e instanceof ExternalWorkerTerminalFailureError;
+      const cancelled = !terminal && abort.signal.aborted && !commandEscalation;
       const errMsg = commandEscalation
         ? 'local-coder had two consecutive test/compile command failures (exit code != 0)'
         : cancelled ? 'Cancelled by user' : (e?.message ?? String(e));
-      const isQuota = isQuotaOrRateLimitError(errMsg);
+      const isQuota = !terminal && isQuotaOrRateLimitError(errMsg);
       if (!isQuota) this.quotaGuardian.releaseVerificationRun(task.id);
       // If a backup pool failed with auth/balance/endpoint outage while another agent is in quota cooldown,
       // defer cleanly to queue instead of marking the task failed.
@@ -1395,14 +1446,14 @@ export class Office extends EventEmitter implements OfficeApi {
         || (isBillingOrAuthExhaustedError(errMsg) && (this.hasAnyActiveCooldown() || (task.failoverHistory?.length ?? 0) > 0));
       const failKind: 'quota' | 'error' = deferrableProviderFailure ? 'quota' : 'error';
 
-      if ((!cancelled || commandEscalation) && this.tryAutoFailover(task, agent, errMsg, failKind)) {
+      if (!terminal && (!cancelled || commandEscalation) && this.tryAutoFailover(task, agent, errMsg, failKind)) {
         failedOver = true;
-      } else if (!cancelled && deferrableProviderFailure && this.tryDeferForQuotaReset(task, agent, errMsg)) {
+      } else if (!terminal && !cancelled && deferrableProviderFailure && this.tryDeferForQuotaReset(task, agent, errMsg)) {
         failedOver = true;
       } else {
         task.status = cancelled ? 'cancelled' : 'failed';
         task.error = errMsg;
-        task.result = cancelled ? 'Cancelled' : null;
+        task.result = terminal ? errMsg : cancelled ? 'Cancelled' : null;
         if (!cancelled) {
           task.needsReview = true;
           task.reviewReason = `Technical / Review failure: ${errMsg.slice(0, 260)}`;
@@ -1435,7 +1486,7 @@ export class Office extends EventEmitter implements OfficeApi {
         if (task.status === 'done' && task.reviewerAgentId && task.reviewerAgentId !== agent.id && !task.reviewTaskId) {
           try {
             // Resolve the actual target repository/project for review:
-            // If the task report references a GitHub PR URL in a specific repo (e.g. owner/repo/pull/4),
+            // If the task report references a GitHub PR URL in a specific repo (e.g. example-org/petrichor/pull/4),
             // prefer the project whose repoUrl/workspace matches that repo so the reviewer never checks out the wrong repo.
             const reportText = task.result ?? '';
             const prMatch = /https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d+)/i.exec(reportText);
@@ -1626,6 +1677,8 @@ export class Office extends EventEmitter implements OfficeApi {
     }
     this.emit('external-worker-seen', { agentId: workerAgentId, via: 'claim' });
 
+    if (this.externalLeases?.manages(workerAgentId)) throw new Error('Use authenticated lease claim for this worker');
+    if (taskIdOrPrefix) { const task=repo.getTask(taskIdOrPrefix); if (task && this.externalLeases?.manages(task.agentId)) throw new Error('Lease tasks cannot use legacy claim'); }
     // 1. If a specific taskId/prefix matches an already-waiting external job on this worker, claim it immediately
     if (taskIdOrPrefix) {
       const existingJob = findActiveExternalJob(taskIdOrPrefix);
@@ -1650,11 +1703,11 @@ export class Office extends EventEmitter implements OfficeApi {
     const matchQueueIdx = () => {
       if (taskIdOrPrefix) {
         const p = taskIdOrPrefix.trim().toLowerCase();
-        return this.queue.findIndex(t => !continuousTaskState(t) && (t.id.toLowerCase() === p || t.id.toLowerCase().startsWith(p)));
+        return this.queue.findIndex(t => !this.externalLeases?.manages(t.agentId) && !continuousTaskState(t) && (t.id.toLowerCase() === p || t.id.toLowerCase().startsWith(p)));
       }
       const ownIdx = this.queue.findIndex(t => t.agentId === workerAgentId && (!t.dependsOn || repo.getTask(t.dependsOn)?.status === 'done'));
       if (ownIdx >= 0) return ownIdx;
-      return this.queue.findIndex(t => !continuousTaskState(t) && (!t.dependsOn || repo.getTask(t.dependsOn)?.status === 'done'));
+      return this.queue.findIndex(t => !this.externalLeases?.manages(t.agentId) && !continuousTaskState(t) && (!t.dependsOn || repo.getTask(t.dependsOn)?.status === 'done'));
     };
 
     const idx = matchQueueIdx();

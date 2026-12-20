@@ -1,5 +1,5 @@
 import { labels } from './hub-words.js';
-const key = 'ai-office.language';
+const key = 'petrichor.language';
 const catalog = new Map();
 for (const pair of labels) for (const text of pair) if (!catalog.has(text)) catalog.set(text, pair);
 const saved = () => {

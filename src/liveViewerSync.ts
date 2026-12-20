@@ -91,6 +91,26 @@ export async function publishViewer(payload: unknown, env = process.env, run = e
     });
   }
 }
+/** Remove owned `publish-*` staging checkouts not used by this process. Best effort. */
+export async function sweepStaleViewerCheckouts(root = resolve('.viewer-publish')): Promise<number> {
+  const inUse = new Set([...statusRepositories.values()].map(p => resolve(p)));
+  let removed = 0;
+  let entries: string[];
+  try { entries = await readdir(root); } catch { return 0; }
+  for (const name of entries) {
+    if (!name.startsWith('publish-')) continue;
+    const path = resolve(root, name);
+    if (inUse.has(path)) continue;
+    try {
+      if (!(await lstat(path)).isDirectory()) continue;
+      await rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      removed++;
+    } catch { /* locked on Windows: retry on next start */ }
+  }
+  if (removed) console.log(`[live-viewer] Removed ${removed} stale staging checkout(s) from .viewer-publish`);
+  return removed;
+}
+
 export function startViewerSync(snapshot: () => unknown | Promise<unknown>, env = process.env, publish = publishViewer) {
   if (env.LIVE_VIEWER_SYNC_ENABLED !== 'true') return () => {};
   const lockPath = env.LIVE_VIEWER_LOCK_PATH ? resolve(env.LIVE_VIEWER_LOCK_PATH) : resolve('.viewer-daemon.lock');
@@ -98,11 +118,15 @@ export function startViewerSync(snapshot: () => unknown | Promise<unknown>, env 
     console.warn('[live-viewer] Another live viewer sync publisher is already active; skipping duplicate publisher.');
     return () => {};
   }
+  // Holding the lock means no other publisher owns a staging checkout. Checkouts left by
+  // earlier processes (one status repo per restart, or EBUSY-retained full publishes)
+  // are never reused, so remove them instead of letting .viewer-publish grow forever.
   const configured = Number(env.LIVE_VIEWER_INTERVAL_SEC ?? 15);
   const interval = Number.isFinite(configured) ? Math.max(10, configured) * 1000 : 15000;
   const configuredHeartbeat = Number(env.LIVE_VIEWER_HEARTBEAT_SEC ?? 180);
   const heartbeatMs = Number.isFinite(configuredHeartbeat) && configuredHeartbeat > 0 ? Math.max(30, configuredHeartbeat) * 1000 : 0;
-  let previous = '', busy = false, lastPublishAt = 0;
+  // busy stays true until the sweep finishes so no tick creates a checkout mid-sweep.
+  let previous = '', busy = true, lastPublishAt = 0;
   const tick = async () => {
     if (busy) return;
     busy = true;
@@ -118,6 +142,7 @@ export function startViewerSync(snapshot: () => unknown | Promise<unknown>, env 
     } catch { console.error('[live-viewer] Publish failed; will retry (details suppressed to protect credentials)'); }
     finally { busy = false; }
   };
-  const timer = setInterval(tick, interval); timer.unref(); void tick();
+  const timer = setInterval(tick, interval); timer.unref();
+  void sweepStaleViewerCheckouts().catch(() => 0).finally(() => { busy = false; void tick(); });
   return () => { clearInterval(timer); releaseViewerSyncLock(lockPath); };
 }

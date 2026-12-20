@@ -1,4 +1,4 @@
-// One-command GitHub Issue -> AI Office 2.0 dispatcher (for Codex CLI / mobile remote control)
+// One-command GitHub Issue -> Petrichor dispatcher (for Codex CLI / mobile remote control)
 // Usage:
 //   npm run dispatch            -> dispatches ALL open "ready-for-office" issues
 //   npm run dispatch -- 38      -> dispatches GitHub issue #38
@@ -12,7 +12,7 @@ const TOKEN = process.env.OFFICE_TOKEN
   || (existsSync('data/.office-token') ? readFileSync('data/.office-token', 'utf8').trim() : '');
 
 if (!TOKEN) {
-  console.error('Error: AI Office 2.0 token not found. Make sure AI Office 2.0 is running (start-windows.bat).');
+  console.error('Error: Petrichor token not found. Make sure Petrichor is running (start-windows.bat).');
   process.exit(1);
 }
 

@@ -1,5 +1,4 @@
 // Persistent SQLite storage using Node 22 built-in node:sqlite (zero native compilation)
-// Extended from linhvvn/ai-office (MIT)
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, existsSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,6 +6,7 @@ import type {
   Agent, Department, McpServerConfig, ModelTotals, OfficeEvent,
   Project, TaskRecord, UsageRecord,
 } from './types.ts';
+import { applyNhangPromptPrefix } from './nhangPolicy.ts';
 
 // Keep Hub records out of legacy snapshots, task logs and log pruning.
 // Hub history is projected through its own identity and visibility checks.
@@ -323,13 +323,13 @@ export const repo = {
     return raw ? JSON.parse(raw) : null;
   },
   insertTaskOnce(t: TaskRecord, key: string, fingerprint: string): void {
-    db.exec('BEGIN IMMEDIATE');
+    db.exec('SAVEPOINT dispatch_insert');
     try {
       if (repo.getDispatchReceipt(key)) throw new Error('Dispatch receipt already exists');
       repo.insertTask(t);
       repo.setSetting(`task-dispatch:${key}`, JSON.stringify({ fingerprint, taskId: t.id }));
-      db.exec('COMMIT');
-    } catch (error) { db.exec('ROLLBACK'); throw error; }
+      db.exec('RELEASE dispatch_insert');
+    } catch (error) { db.exec('ROLLBACK TO dispatch_insert; RELEASE dispatch_insert'); throw error; }
   },
   // ---- Departments
   listDepartments: () => (db.prepare('SELECT * FROM departments ORDER BY rowid').all() as Row[]).map(toDept),
@@ -395,6 +395,9 @@ export const repo = {
 
   // ---- Tasks
   insertTask(t: TaskRecord) {
+    if (t.agentId === 'nhang' && t.status !== 'done') {
+      t.prompt = applyNhangPromptPrefix(t.agentId, t.prompt);
+    }
     db.prepare(`INSERT INTO tasks (id,title,project_id,agent_id,from_agent_id,parent_task_id,depends_on,reviewer_agent_id,review_task_id,depth,prompt,attachments,status,result,error,output_files,tool_calls,accepted,acceptance_note,created_at,started_at,finished_at,resumes,failover_count,failover_history,original_agent_id,needs_review,review_reason)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .run(
@@ -410,6 +413,19 @@ export const repo = {
       );
   },
   updateTask(t: TaskRecord) {
+    if (t.agentId === 'nhang' && t.status !== 'done') {
+      t.prompt = applyNhangPromptPrefix(t.agentId, t.prompt);
+      db.prepare(`UPDATE tasks SET agent_id=?,prompt=?,status=?,result=?,error=?,output_files=?,tool_calls=?,review_task_id=?,accepted=?,acceptance_note=?,started_at=?,finished_at=?,resumes=?,failover_count=?,failover_history=?,original_agent_id=?,needs_review=?,review_reason=? WHERE id=?`)
+        .run(
+          t.agentId, t.prompt, t.status, t.result ?? null, t.error ?? null,
+          t.outputFiles?.length ? JSON.stringify(t.outputFiles) : null,
+          t.toolCalls ?? 0, t.reviewTaskId ?? null, t.accepted ?? 'pending',
+          t.acceptanceNote ?? null, t.startedAt ?? null, t.finishedAt ?? null, t.resumes ?? 0,
+          t.failoverCount ?? 0, t.failoverHistory?.length ? JSON.stringify(t.failoverHistory) : null,
+          t.originalAgentId ?? null, t.needsReview ? 1 : 0, t.reviewReason ?? null, t.id,
+        );
+      return;
+    }
     db.prepare(`UPDATE tasks SET agent_id=?,status=?,result=?,error=?,output_files=?,tool_calls=?,review_task_id=?,accepted=?,acceptance_note=?,started_at=?,finished_at=?,resumes=?,failover_count=?,failover_history=?,original_agent_id=?,needs_review=?,review_reason=? WHERE id=?`)
       .run(
         t.agentId, t.status, t.result ?? null, t.error ?? null,

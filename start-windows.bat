@@ -1,11 +1,11 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
-title AI Office 2.0 - All-in-One Launcher
+title Petrichor - All-in-One Launcher
 cd /d "%~dp0"
 
 echo ============================================================
-echo   AI Office 2.0 - Khoi dong ^& Kiem tra toan bo dich vu
+echo   Petrichor - Khoi dong ^& Kiem tra toan bo dich vu
 echo ============================================================
 echo.
 
@@ -160,9 +160,9 @@ if !errorlevel! equ 0 (
   echo [INFO] Chua cai Tailscale CLI - chi chay cuc bo tren http://localhost:!PORT!.
 )
 
-:: 6. Start AI Office 2.0
+:: 6. Start Petrichor
 echo.
-echo [4/4] Khoi dong AI Office 2.0 Dashboard tai http://localhost:!PORT! ...
+echo [4/4] Khoi dong Petrichor Dashboard tai http://localhost:!PORT! ...
 echo ============================================================
 start "" cmd /c "timeout /t 3 /nobreak >nul & start http://localhost:!PORT!"
 call npm start
@@ -173,5 +173,5 @@ if !errorlevel! equ 3 (
   exit /b 0
 )
 echo.
-echo AI Office 2.0 da dung. Nhan phim bat ky de dong cua so nay.
+echo Petrichor da dung. Nhan phim bat ky de dong cua so nay.
 pause

@@ -1,6 +1,5 @@
-// AI Office 2.0 HTTP + WebSocket Server
+// Petrichor HTTP + WebSocket Server
 // Serves Control Dashboard at "/" and optional 3D Virtual Office at "/3d".
-// Extended from linhvvn/ai-office (MIT).
 import 'dotenv/config';
 import './log.ts';
 import { startViewerSync } from './liveViewerSync.ts';
@@ -31,6 +30,13 @@ import { createOfficeBroadcast } from './communicationSocket.ts';
 import { HubArtifacts } from './hubArtifacts.ts';
 import { createHubRuntime } from './hubRuntime.ts';
 import { mountScopedHubMcp } from './hubScopedMcp.ts';
+import { McpOAuth, McpOAuthError, loadMcpOAuthConfig } from './mcpOAuth.ts';
+import { McpOAuthPolicy, loadOAuthPolicyConfig } from './mcpOAuthPolicy.ts';
+import { McpOAuthEvents } from './mcpOAuthEvents.ts';
+import { mountExternalWorkerRecovery } from './externalWorkerRecovery.ts';
+import { McpOAuthEventsGate, mountMcpOAuthEventsGate } from './mcpOAuthEventsGate.ts';
+import { createOAuthIngress } from './mcpOAuthRouter.ts';
+import { createOAuthTools } from './mcpOAuthTools.ts';
 import { McpBridge } from './mcpBridge.ts';
 import { loadApiPools, maskApiKey, syncApiPoolAgents } from './apiPools.ts';
 import { fetchAllExternalClaims } from './externalClaims.ts';
@@ -57,7 +63,7 @@ async function acquireInstanceLock(): Promise<void> {
   mkdirSync('data', { recursive: true });
   const healthy = await fetch(`http://${HOST === '0.0.0.0' ? '127.0.0.1' : HOST}:${PORT}/health`, { signal: AbortSignal.timeout(1500) }).then(r => r.ok).catch(() => false);
   if (healthy) {
-    console.error(`AI Office already running on ${HOST}:${PORT} — refusing to start a second instance (exit code 3)`);
+    console.error(`Petrichor already running on ${HOST}:${PORT} — refusing to start a second instance (exit code 3)`);
     process.exit(3);
   }
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -70,7 +76,7 @@ async function acquireInstanceLock(): Promise<void> {
       try { if (pid && pid !== process.pid) { process.kill(pid, 0); alive = true; } } catch { alive = false; }
       // Alive holder that is still booting (< 3 min) → we are the duplicate. Older lock without a healthy port = stale / PID reuse.
       if (alive && ageMs < 180_000) {
-        console.error(`Another AI Office instance (pid ${pid}) is starting — refusing to start a second instance (exit code 3)`);
+        console.error(`Another Petrichor instance (pid ${pid}) is starting — refusing to start a second instance (exit code 3)`);
         process.exit(3);
       }
       try { unlinkSync(INSTANCE_LOCK); } catch { /* raced */ }
@@ -149,7 +155,7 @@ function checkBasicAuth(req: Request, res: Response, next: NextFunction) {
     const pass = sep >= 0 ? decoded.slice(sep + 1) : '';
     if (user === DASHBOARD_USER && pass === DASHBOARD_PASSWORD) return next();
   }
-  res.setHeader('WWW-Authenticate', 'Basic realm="AI Office 2.0"');
+  res.setHeader('WWW-Authenticate', 'Basic realm="Petrichor"');
   return res.status(401).send('Authentication required');
 }
 
@@ -164,14 +170,17 @@ if (existsSync('office.config.json')) {
   if (repo.listProjects().length === 0 && Array.isArray(cfg.projects)) {
     for (const p of cfg.projects) office.createProject(p);
   }
+  // Office() auto-registers the 'neon' peer before this point, so an empty database
+  // already holds one agent. Seed whenever no agent other than that auto peer exists.
   const existingAgents = repo.listAgents();
-  const existingNonAutoPeerAgents = existingAgents.filter(a => a.id !== 'neon');
-  if (existingNonAutoPeerAgents.length === 0 && Array.isArray(cfg.agents)) {
+  if (Array.isArray(cfg.agents) && existingAgents.every(a => a.id === 'neon')) {
     const existingIds = new Set(existingAgents.map(a => a.id));
-    for (const a of cfg.agents) {
-      if (!existingIds.has(a.id)) office.createAgent(a);
-    }
-    console.log(`Initialized ${cfg.agents.length} role-based agents from office.config.json`);
+    const seeded = cfg.agents.filter((a: { id?: string }) => !existingIds.has(String(a.id)));
+    for (const a of seeded) office.createAgent(a);
+    console.log(`Initialized ${seeded.length} role-based agents from office.config.json`);
+    // The peer was registered before 'dev' existed; give it the fallback it would normally get.
+    const neon = repo.getAgent('neon');
+    if (neon && !neon.fallbackAgentId && repo.getAgent('dev')) office.updateAgent('neon', { fallbackAgentId: 'dev' });
   }
 }
 syncApiPoolAgents(office);
@@ -197,6 +206,11 @@ app.use((error: any, req: Request, res: Response, next: NextFunction) => {
   next(error);
 });
 const hubRuntime = createHubRuntime(app, db);
+const eventsGate = new McpOAuthEventsGate(db, {
+  resourceUrl: process.env.MCP_OAUTH_RESOURCE_URL,
+  approverPublicKey: process.env.MCP_OAUTH_EVENTS_APPROVER_PUBLIC_KEY,
+  secureHubActive: !!hubRuntime.security, secureHubApproved: hubRuntime.oauthOutboundAllowed,
+});
 
 // Host guard: localhost by default, plus optional Tailscale (*.ts.net / 100.64.0.0/10) or ALLOWED_HOSTS
 const hostGuard = (req: Request, res: Response, next: NextFunction) => {
@@ -239,6 +253,8 @@ app.get('/health', (_req, res) => {
 });
 
 const api = express.Router();
+mountMcpOAuthEventsGate(api, eventsGate, req => orchestration.isOwner(req));
+mountExternalWorkerRecovery(api,office.externalLeases,req=>orchestration.isOwner(req),id=>office.retireQueuedTask(id));
 api.use((req, res, next) => {
   if (hubRuntime.apiBoundary(req, res, next)) return;
   if (req.headers['x-office-token'] !== TOKEN) return res.status(401).json({ error: 'Invalid office token' });
@@ -358,7 +374,9 @@ api.post('/agents/:id/tasks', wrap(req => {
   const ids: unknown[] = Array.isArray(req.body.attachments) ? req.body.attachments : [];
   const atts = ids.map(x => getUpload(String(x)));
   if (atts.some(a => !a)) throw new Error('One or more attachments are no longer available');
-  return office.assignTask(id(req), String(req.body.prompt ?? ''), undefined, undefined, atts as any, {
+  const rawFrom = typeof req.body.fromAgentId === 'string' ? req.body.fromAgentId.trim() : '';
+  const fromAgentId = rawFrom ? (repo.getAgent(rawFrom)?.id ?? (() => { throw new Error(`Unknown fromAgentId: ${rawFrom}`); })()) : undefined;
+  return office.assignTask(id(req), String(req.body.prompt ?? ''), fromAgentId, undefined, atts as any, {
     title: req.body.title,
     projectId: req.body.projectId,
     dependsOn: req.body.dependsOn || null,
@@ -393,7 +411,9 @@ api.post('/tasks', wrap(req => {
   const ids: unknown[] = Array.isArray(req.body.attachments) ? req.body.attachments : [];
   const atts = ids.map(x => getUpload(String(x)));
   if (atts.some(a => !a)) throw new Error('Invalid attachment');
-  return office.assignTask(agentId, String(req.body.prompt ?? ''), undefined, undefined, atts as any, {
+  const rawFrom = typeof req.body.fromAgentId === 'string' ? req.body.fromAgentId.trim() : '';
+  const fromAgentId = rawFrom ? (repo.getAgent(rawFrom)?.id ?? (() => { throw new Error(`Unknown fromAgentId: ${rawFrom}`); })()) : undefined;
+  return office.assignTask(agentId, String(req.body.prompt ?? ''), fromAgentId, undefined, atts as any, {
     title: req.body.title,
     projectId: req.body.projectId,
     dependsOn: req.body.dependsOn || null,
@@ -674,7 +694,7 @@ interface DispatchMeta {
 }
 
 function parseDispatchBlock(body: string): { meta: DispatchMeta; prompt: string } {
-  const m = body.match(/<!--\s*ai-office-dispatch\s*([\s\S]*?)-->/i);
+  const m = body.match(/<!--\s*petrichor-dispatch\s*([\s\S]*?)-->/i);
   if (!m) return { meta: {}, prompt: body.trim() };
   let meta: DispatchMeta = {};
   try { meta = JSON.parse(m[1].trim()); } catch { meta = {}; }
@@ -684,7 +704,7 @@ function parseDispatchBlock(body: string): { meta: DispatchMeta; prompt: string 
 
 function resolveDispatchAgent(hint?: string | null, fallbackDefault = 'dev'): string {
   const agents = repo.listAgents().filter(a => a.provider !== 'observer');
-  if (!agents.length) throw new Error('No executable agents configured in AI Office 2.0');
+  if (!agents.length) throw new Error('No executable agents configured in Petrichor');
   const q = (hint ?? '').trim().toLowerCase();
   if (q) {
     const byId = agents.find(a => a.id.toLowerCase() === q);
@@ -862,7 +882,7 @@ async function dispatchGithubIssue(targetRepo: string, issueNumber: number, over
   ).catch(() => {});
   await execFileAsync(
     'gh',
-    ['issue', 'comment', String(issueNumber), '-R', targetRepo, '--body', `Dispatched to **AI Office 2.0** (Task \`${task.id.slice(0, 8)}\` · Agent: \`${agentId}\`${task.reviewerAgentId ? ` · Reviewer: \`${task.reviewerAgentId}\`` : ''}).`],
+    ['issue', 'comment', String(issueNumber), '-R', targetRepo, '--body', `Dispatched to **Petrichor** (Task \`${task.id.slice(0, 8)}\` · Agent: \`${agentId}\`${task.reviewerAgentId ? ` · Reviewer: \`${task.reviewerAgentId}\`` : ''}).`],
     { timeout: 15_000 },
   ).catch(() => {});
 
@@ -946,7 +966,7 @@ api.post('/tasks/:id/escalate-neon', wrap(async req => {
   const reviewTask = task.reviewTaskId ? repo.getTask(task.reviewTaskId) : undefined;
   const issueTitle = `[needs-neon] ${task.title || task.prompt.slice(0, 60)}`;
   const bodyLines = [
-    `## AI Office 2.0 -> Antigravity (Neon) Handoff`,
+    `## Petrichor -> Antigravity (Neon) Handoff`,
     `- **Task ID:** \`${task.id}\``,
     `- **Project:** ${project?.name ?? task.projectId ?? 'default'}`,
     `- **Executed By:** \`${task.agentId}\` (status: \`${task.status}\`)`,
@@ -960,7 +980,7 @@ api.post('/tasks/:id/escalate-neon', wrap(async req => {
     reviewTask?.result ? `### Code Reviewer Output (\`${reviewTask.agentId}\`)\n${reviewTask.result.slice(0, 1500)}\n` : '',
     req.body?.note ? `### Additional Note\n${String(req.body.note)}\n` : '',
     '---',
-    '_Created from AI Office 2.0. When Antigravity (Neon) finishes reviewing, remove `needs-neon` and add `neon-reviewed`._',
+    '_Created from Petrichor. When Antigravity (Neon) finishes reviewing, remove `needs-neon` and add `neon-reviewed`._',
   ].filter(Boolean).join('\n');
 
   // Ensure label exists (best-effort)
@@ -1001,7 +1021,8 @@ api.get('/usage', wrap(req => {
   return { range, since, agents: list, total, byDay: repo.usageByDay(since), usdToVnd: pricing().usdToVnd ?? null };
 }));
 
-mountCommunicationHub(api, { db, office, orchestration, wrap, artifacts: new HubArtifacts(db, resolve('data/artifacts')),
+const hubArtifacts = new HubArtifacts(db, resolve('data/artifacts'));
+mountCommunicationHub(api, { db, office, orchestration, wrap, artifacts: hubArtifacts,
   actor: hubRuntime.security ? (req, write, permission) => hubRuntime.security!.actor(req, write, permission) : undefined,
   stepUp: hubRuntime.security ? req => { hubRuntime.security!.requireOwnerStepUp(req); } : undefined,
 });
@@ -1056,13 +1077,55 @@ void crossDevelopment.recoverPendingPipelines().catch(err => {
   console.warn('[cross-development] startup recovery warning:', err?.message ?? String(err));
 });
 
+const oauth = new McpOAuth(loadMcpOAuthConfig());
+if (oauth.enabled) {
+  const policy = new McpOAuthPolicy(loadOAuthPolicyConfig());
+  const port = Number(process.env.MCP_OAUTH_PORT ?? 4819);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || port === PORT) throw Error('Invalid OAuth ingress port');
+  const tools = createOAuthTools(db, policy, hubArtifacts, (prompt,candidateIds) =>
+    office.routeTask('', prompt, { candidateIds }).agentId, taskId => office.retireQueuedTask(taskId), office.externalLeases,
+    (projectId, agentId, actor, title, prompt, dispatchKey) => {
+      try {
+        return office.assignTask(agentId, prompt, actor, undefined, [], { projectId, title, dispatchKey });
+      } catch (error) {
+        if (error instanceof Error && error.message === 'Dispatch key reused for a different request') {
+          throw new McpOAuthError('Idempotency conflict', 409);
+        }
+        throw error;
+      }
+    });
+  const events = process.env.MCP_OAUTH_EVENTS_ENABLED === 'true'
+    ? new McpOAuthEvents(db,policy,oauth.config,process.env,event => console.info('[mcp-oauth-audit]',JSON.stringify(event)), () => eventsGate.isApproved(), undefined, office.externalLeases) : undefined;
+  const ingress = createOAuthIngress({
+    events,
+    oauth, policy, tools,
+    agentExists: id => !!repo.getAgent(id),
+    readOnly: () => mcpBridge.bridgeReadOnly || process.env.MCP_READ_ONLY === 'true',
+    remoteAllowed: hubRuntime.oauthRemoteAllowed,
+    legacyBearer: header => mcpBridge.matchesLegacyAuthorization(header),
+    legacyPathToken: path => mcpBridge.matchesPathToken(path),
+    publicLegacySse: process.env.MCP_OAUTH_PUBLIC_LEGACY_SSE === 'true',
+    publicLegacyAllowed: !hubRuntime.security,
+    legacy: mcpBridge.router({ ingressCors: true }),
+    origins: (process.env.MCP_OAUTH_ALLOWED_ORIGINS ?? '').split(',').map(v => v.trim()).filter(Boolean),
+  });
+  const listener = createServer(ingress);
+  listener.on('error', () => console.error('[mcp-oauth] Ingress unavailable; verify loopback port'));
+  listener.once('listening', () => {
+    const stopEvents = events?.watch();
+    if (stopEvents) listener.once('close', stopEvents);
+  });
+  listener.listen(port, '127.0.0.1');
+  server.once('close', () => listener.close());
+}
+
 server.listen(PORT, HOST, () => {
   // Token file is written only by the instance that actually owns the port.
   try {
     mkdirSync('data', { recursive: true });
     writeFileSync('data/.office-token', TOKEN, { mode: 0o600 });
   } catch { /* ignore if read-only */ }
-  console.log(`\n🏢 AI Office 2.0 Control Dashboard: http://localhost:${PORT}`);
+  console.log(`\n🏢 Petrichor Control Dashboard: http://localhost:${PORT}`);
   console.log(`   3D Virtual Office (optional):   http://localhost:${PORT}/3d`);
   console.log(`   Health endpoint:                http://localhost:${PORT}/health`);
   const mcp = mcpBridge.getInfo();
@@ -1072,5 +1135,5 @@ server.listen(PORT, HOST, () => {
   }
 });
 
-process.on('SIGINT', () => { console.log('\nShutting down AI Office 2.0...'); process.exit(0); });
-process.on('SIGTERM', () => { console.log('\nShutting down AI Office 2.0...'); process.exit(0); });
+process.on('SIGINT', () => { console.log('\nShutting down Petrichor...'); process.exit(0); });
+process.on('SIGTERM', () => { console.log('\nShutting down Petrichor...'); process.exit(0); });

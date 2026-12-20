@@ -1,5 +1,5 @@
 /**
- * AI Office 2.0 — Quota Guardian (LLM-Independent, Restart-Safe Quota & Failover Manager)
+ * Petrichor — Quota Guardian (LLM-Independent, Restart-Safe Quota & Failover Manager)
  *
  * Design principles (Task 039772d5):
  * 1. Zero LLM calls to check quota. Only reads legitimate local telemetry (e.g., Codex rollout
@@ -103,6 +103,7 @@ export interface QuotaPoolRecord {
   wslDistro?: string | null;
   wslHome?: string | null;
   accountTier?: string | null;
+  accountEmail?: string | null;
   state: QuotaState;
   confidence: QuotaConfidence;
   source: string;
@@ -179,6 +180,7 @@ export interface ObserveQuotaInput {
   proactiveHoldUntil?: number | null;
   hardLimited?: boolean;
   resetAt?: number | null;
+  accountEmail?: string | null;
   actor?: string;
   verifiedRecovery?: boolean;
 }
@@ -268,7 +270,7 @@ export function parseClaudeRateLimitInfo(info: any, nowMs = Date.now()): { statu
 /** Resolve per-agent isolated CODEX_HOME (matches src/adapters/codex.ts). */
 export function resolveCodexHomeForAgent(agentId?: string): string | undefined {
   if (!agentId) return undefined;
-  const customRoot = (process.env.CODEX_HOMES_DIR ?? '').trim();
+  const customRoot = (process.env.CODEX_HOMES_DIR ?? join(homedir(), '.petrichor', 'codex-homes')).trim();
   const candidates = [
     customRoot ? join(customRoot, agentId) : '',
     join(homedir(), `.codex-${agentId}`),
@@ -287,9 +289,13 @@ export function resolveWslTargetForNeonAgent(agentId?: string): { distro: string
   const defaults: Record<string, { distro: string; home: string | null }> = {
     'neon-2': { distro: 'neon-2', home: null },
     'neon-3': { distro: 'neon-3', home: null },
-    'neon-4': { distro: 'neon-3', home: (process.env.NEON_4_WSL_HOME || '').trim() || null },
+    'neon-4': { distro: 'neon-3', home: '/home/admin1/.neon4-home' },
     'neon-cloud': { distro: 'neon-4', home: null },
     'neon-cloud-2': { distro: 'neon-4', home: null },
+    'agy-local': { distro: 'neon-3', home: '/home/admin1/.neon4-home' },
+    'agy-24': { distro: 'neon-4', home: null },
+    'agy-3': { distro: 'neon-2', home: null },
+    'agy-u': { distro: 'neon-3', home: null },
   };
   return defaults[id] ?? null;
 }
@@ -335,16 +341,16 @@ export function resolvePoolForAgent(agent: Pick<Agent, 'id' | 'provider' | 'mode
     }
     return { poolId: 'codex-default', label: 'Codex Default Account (~/.codex)', providerFamily: 'codex', codexHome: null };
   }
-  if (provider === 'gemini' || id.startsWith('neon') || model.includes('gemini')) {
-    const isUltraLocal = id === 'neon';
+  if (provider === 'gemini' || id.startsWith('neon') || id.startsWith('agy-') || model.includes('gemini')) {
+    const isUltraTier = id === 'neon' || id === 'agy-u';
     const wslTarget = resolveWslTargetForNeonAgent(agent.id);
     return {
       poolId: `antigravity:${agent.id}`,
-      label: isUltraLocal ? `Antigravity (${agent.id} · Ultra)` : `Antigravity (${agent.id} · Pro)`,
+      label: isUltraTier ? `Antigravity (${agent.id} · Ultra)` : `Antigravity (${agent.id} · Pro)`,
       providerFamily: 'antigravity',
       wslDistro: wslTarget?.distro ?? null,
       wslHome: wslTarget?.home ?? null,
-      accountTier: isUltraLocal ? 'ultra' : 'pro',
+      accountTier: isUltraTier ? 'ultra' : 'pro',
     };
   }
   return { poolId: `provider:${provider}`, label: `Provider (${provider})`, providerFamily: 'other' };
@@ -362,12 +368,7 @@ export function taskRequiresUnityOwner(task: Pick<TaskRecord, 'title' | 'prompt'
  * Reads the newest `token_count` event containing `rate_limits` from `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`.
  * Returns null if no valid rollout file or `rate_limits` block exists.
  */
-export function readCodexLocalTelemetry(sessionsRoot?: string): {
-  observedAt: number;
-  windows: QuotaWindowSnapshot[];
-  resetAt: number | null;
-  source: string;
-} | null {
+export function readCodexLocalTelemetry(sessionsRoot?: string): TelemetrySnapshot | null {
   const root = sessionsRoot || join(homedir(), '.codex', 'sessions');
   if (!existsSync(root)) return null;
 
@@ -426,11 +427,13 @@ export function readCodexLocalTelemetry(sessionsRoot?: string): {
         addWin(rl.primary, '5h');
         addWin(rl.secondary, 'weekly');
         if (windows.length > 0) {
+          const codexHomeDir = sessionsRoot ? resolve(sessionsRoot, '..') : null;
           return {
             observedAt,
             windows,
             resetAt: earliestReset,
             source: `codex-local-rollout:${file.path.split(/[\\/]/).pop()}`,
+            accountEmail: readCodexAccountEmail(codexHomeDir),
           };
         }
       } catch {
@@ -446,6 +449,72 @@ export interface TelemetrySnapshot {
   windows: QuotaWindowSnapshot[];
   resetAt: number | null;
   source: string;
+  accountEmail?: string | null;
+}
+
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
+
+/** Read active Codex account email from `<codexHome>/auth.json` JWT at check time (zero secrets stored). */
+export function readCodexAccountEmail(codexHome?: string | null): string | null {
+  try {
+    const home = codexHome || join(homedir(), '.codex');
+    const authPath = join(home, 'auth.json');
+    if (!existsSync(authPath)) return null;
+    const data = JSON.parse(readFileSync(authPath, 'utf8'));
+    const tok = String(data?.tokens?.id_token || data?.tokens?.access_token || '');
+    const parts = tok.split('.');
+    if (parts.length < 2) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    const email = typeof payload?.email === 'string' ? payload.email.trim() : '';
+    return EMAIL_RE.test(email) ? email : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read active local Windows Antigravity CLI account email at check time from cli.log / oauth token. */
+export function readAgyLocalAccountEmail(): string | null {
+  try {
+    const cliDir = join(homedir(), '.gemini', 'antigravity-cli');
+    const logPath = join(cliDir, 'cli.log');
+    if (existsSync(logPath)) {
+      const text = readFileSync(logPath, 'utf8');
+      const matches = [...text.matchAll(/(?:authenticated successfully as |email=)([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g)];
+      if (matches.length > 0) return matches[matches.length - 1][1];
+    }
+    for (const name of ['antigravity-oauth-token-unified', 'antigravity-oauth-token']) {
+      const p = join(cliDir, name);
+      if (!existsSync(p)) continue;
+      const m = readFileSync(p, 'utf8').match(EMAIL_RE);
+      if (m) return m[0];
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function buildWslAgyUsageCmd(customHome?: string | null): string {
+  const homePrefix = customHome ? `export HOME="${customHome}"; ` : '';
+  const py =
+    `import os,re;` +
+    `d=os.path.expanduser('~/.gemini/antigravity-cli');` +
+    `r=re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}');` +
+    `em='';` +
+    `[em:=m[-1] for fn in ('cli.log','antigravity-oauth-token-unified','antigravity-oauth-token') if not em and os.path.isfile(os.path.join(d,fn)) and (m:=r.findall(open(os.path.join(d,fn),'rb').read().decode('utf-8','ignore')))];` +
+    `print('\\n__AGY_EMAIL__:'+em)`;
+  return `${homePrefix}export PATH="$HOME/.local/bin:$HOME/.agy/bin:/usr/local/bin:$PATH"; agy usage --json; python3 -c "${py}" 2>/dev/null`;
+}
+
+function extractWslAgyEmail(stdout: string): { jsonText: string; accountEmail: string | null } {
+  const marker = '__AGY_EMAIL__:';
+  const idx = stdout.lastIndexOf(marker);
+  if (idx < 0) return { jsonText: stdout, accountEmail: null };
+  const rawEmail = stdout.slice(idx + marker.length).trim().split(/\r?\n/)[0]?.trim() ?? '';
+  return {
+    jsonText: stdout.slice(0, idx),
+    accountEmail: EMAIL_RE.test(rawEmail) ? rawEmail : null,
+  };
 }
 
 /** Parse JSON output of official `agy usage --json` (zero LLM calls). */
@@ -507,7 +576,7 @@ export function readAgyCliUsage(agyBin?: string, nowMs = Date.now()): TelemetryS
         stdio: ['ignore', 'pipe', 'ignore'],
       });
       const snap = parseAgyUsageJson(stdout, nowMs);
-      if (snap) return snap;
+      if (snap) return { ...snap, accountEmail: readAgyLocalAccountEmail() };
     } catch {
       // try next candidate
     }
@@ -519,22 +588,22 @@ export function readAgyCliUsage(agyBin?: string, nowMs = Date.now()): TelemetryS
 export function readAgyWslUsage(wslDistro: string, nowMs = Date.now(), customHome?: string | null): TelemetrySnapshot | null {
   if (process.platform !== 'win32' || !wslDistro) return null;
   try {
-    const homePrefix = customHome ? `export HOME="${customHome}"; ` : '';
-    const cmd = `${homePrefix}export PATH="$HOME/.local/bin:$HOME/.agy/bin:/usr/local/bin:$PATH"; agy usage --json`;
+    const cmd = buildWslAgyUsageCmd(customHome);
     const stdout = execFileSync(
       'wsl',
       ['-d', wslDistro, '--', 'bash', '-lc', cmd],
       {
         encoding: 'utf8',
-        timeout: 30000,
+        timeout: 35000,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'ignore'],
       },
     );
-    const snap = parseAgyUsageJson(stdout, nowMs);
+    const { jsonText, accountEmail } = extractWslAgyEmail(stdout);
+    const snap = parseAgyUsageJson(jsonText, nowMs);
     if (!snap) return null;
     const tag = customHome ? `${wslDistro}:${customHome.split('/').pop()}` : wslDistro;
-    return { ...snap, source: `agy-wsl:${tag}:usage` };
+    return { ...snap, source: `agy-wsl:${tag}:usage`, accountEmail };
   } catch {
     return null;
   }
@@ -603,7 +672,7 @@ export function readCodexAppServerRateLimits(codexBin?: string, nowMs = Date.now
     '    }',
     '  }',
     '});',
-    'p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "ai-office-quota-guardian", version: "1.0" } } }) + "\\n");',
+    'p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { clientInfo: { name: "petrichor-quota-guardian", version: "1.0" } } }) + "\\n");',
     'p.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "account/rateLimits/read", params: {} }) + "\\n");',
   ].join('\n');
   try {
@@ -616,7 +685,8 @@ export function readCodexAppServerRateLimits(codexBin?: string, nowMs = Date.now
       env: childEnv,
       stdio: ['ignore', 'pipe', 'ignore'],
     });
-    return parseCodexAppServerRateLimitsOutput(res, nowMs);
+    const parsed = parseCodexAppServerRateLimitsOutput(res, nowMs);
+    return parsed ? { ...parsed, accountEmail: readCodexAccountEmail(codexHome) } : null;
   } catch {
     return null;
   }
@@ -642,7 +712,7 @@ export async function readAgyCliUsageAsync(agyBin?: string, nowMs = Date.now()):
         maxBuffer: 1024 * 1024,
       });
       const snap = parseAgyUsageJson(stdout, nowMs);
-      if (snap) return snap;
+      if (snap) return { ...snap, accountEmail: readAgyLocalAccountEmail() };
     } catch {
       // try next candidate
     }
@@ -658,22 +728,22 @@ export async function readAgyWslUsageAsync(
 ): Promise<TelemetrySnapshot | null> {
   if (process.platform !== 'win32' || !wslDistro) return null;
   try {
-    const homePrefix = customHome ? `export HOME="${customHome}"; ` : '';
-    const cmd = `${homePrefix}export PATH="$HOME/.local/bin:$HOME/.agy/bin:/usr/local/bin:$PATH"; agy usage --json`;
+    const cmd = buildWslAgyUsageCmd(customHome);
     const { stdout } = await execFileAsync(
       'wsl',
       ['-d', wslDistro, '--', 'bash', '-lc', cmd],
       {
         encoding: 'utf8',
-        timeout: 20_000,
+        timeout: 35_000,
         windowsHide: true,
         maxBuffer: 1024 * 1024,
       },
     );
-    const snap = parseAgyUsageJson(stdout, nowMs);
+    const { jsonText, accountEmail } = extractWslAgyEmail(stdout);
+    const snap = parseAgyUsageJson(jsonText, nowMs);
     if (!snap) return null;
     const tag = customHome ? `${wslDistro}:${customHome.split('/').pop()}` : wslDistro;
-    return { ...snap, source: `agy-wsl:${tag}:usage` };
+    return { ...snap, source: `agy-wsl:${tag}:usage`, accountEmail };
   } catch {
     return null;
   }
@@ -715,7 +785,7 @@ export async function readCodexAppServerRateLimitsAsync(
       clearTimeout(timer);
       try { p.stdin?.end(); } catch {}
       try { p.kill(); } catch {}
-      resolvePromise(snap);
+      resolvePromise(snap ? { ...snap, accountEmail: readCodexAccountEmail(codexHome) } : null);
     };
 
     const timer = setTimeout(() => finish(null), 7500);
@@ -739,7 +809,7 @@ export async function readCodexAppServerRateLimitsAsync(
     });
 
     try {
-      p.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'ai-office-quota-guardian', version: '1.0' } } }) + '\n');
+      p.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'petrichor-quota-guardian', version: '1.0' } } }) + '\n');
       p.stdin?.write(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'account/rateLimits/read', params: {} }) + '\n');
     } catch {
       finish(null);
@@ -844,7 +914,7 @@ export class QuotaGuardian {
     }
   }
 
-  /** Sync current AI Office agent roster into quota pools without wiping existing telemetry/holds. */
+  /** Sync current Petrichor agent roster into quota pools without wiping existing telemetry/holds. */
   syncAgents(agents: Agent[]): void {
     const byPool = new Map<string, { label: string; family: QuotaPoolRecord['providerFamily']; ids: string[]; codexHome?: string | null; wslDistro?: string | null; wslHome?: string | null; accountTier?: string | null }>();
     for (const a of agents) {
@@ -1044,6 +1114,7 @@ export class QuotaGuardian {
       observedAt: snap.observedAt,
       windows: snap.windows,
       resetAt: snap.resetAt,
+      accountEmail: snap.accountEmail,
       verifiedRecovery: recoveredAfterReset,
       actor: 'quota-poller',
     });
@@ -1295,6 +1366,7 @@ export class QuotaGuardian {
     const now = this.nowFn();
     const prevState = pool.state;
     pool.source = input.source;
+    if (input.accountEmail !== undefined) pool.accountEmail = input.accountEmail;
     pool.confidence = input.confidence ?? 'observed';
     pool.observedAt = input.observedAt ?? now;
     if (input.windows) pool.windows = input.windows;

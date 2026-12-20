@@ -1,4 +1,4 @@
-// Autonomous Autopilot & Notification Controller for AI Office 2.0.
+// Autonomous Autopilot & Notification Controller for Petrichor.
 // Features:
 //   1. Auto GitHub Issue Reporter: comments results/errors & updates labels (`office-done` / `office-failed`)
 //      for every task dispatched from a GitHub Issue (triggers native GitHub Mobile push notifications).
@@ -215,7 +215,7 @@ export class Autopilot {
   private async onTaskFailover(ev: { task: TaskRecord; fromAgent: Agent; toAgent: Agent; reason: string; kind: string }) {
     const title = ev.task.title || ev.task.id.slice(0, 8);
     await this.notify(
-      `AI Office Failover: ${title}`,
+      `Petrichor Failover: ${title}`,
       `${ev.fromAgent.id} -> ${ev.toAgent.id} (${ev.kind}): ${ev.reason.slice(0, 180)}`,
       'failover',
     );
@@ -242,7 +242,7 @@ export class Autopilot {
     const body = task.status === 'done'
       ? `Agent: ${agent.id}${prs.length ? `\nPR: ${prs[0]}` : ''}\n${(task.result ?? '').slice(0, 220)}`
       : `Agent: ${agent.id}\nError: ${(task.error ?? 'Unknown error').slice(0, 220)}${recoveryTask ? `\nAuto-recovery spawned on ${recoveryTask.agentId} (${recoveryTask.id.slice(0, 8)})` : ''}`;
-    await this.notify(`AI Office [${statusIcon}]: ${title}`, body, task.status);
+    await this.notify(`Petrichor [${statusIcon}]: ${title}`, body, task.status);
   }
 
   private pickHealthySupervisor(failedAgentId: string): Agent | null {
@@ -283,7 +283,7 @@ export class Autopilot {
     this.recoveredTaskIds.add(task.id);
     const failoverTrail = [...(task.failoverHistory ?? []), failedAgent.id].join(' -> ');
     const recoveryPrompt = [
-      `[AI Office 2.0 Autonomous Supervisor Recovery]`,
+      `[Petrichor Autonomous Supervisor Recovery]`,
       `Task "${task.title || task.id.slice(0, 8)}" failed after failover chain: ${failoverTrail}.`,
       `Error:\n${(task.error ?? 'Unknown error').slice(0, 1200)}`,
       srcIssue ? `Source GitHub Issue: #${srcIssue.number} (${srcIssue.url})` : '',
@@ -331,7 +331,7 @@ export class Autopilot {
     const prs = extractPrUrls(task.result ?? '');
 
     const lines = [
-      `## AI Office 2.0 Report — ${task.status === 'done' ? '✅ Completed' : '❌ Failed'}`,
+      `## Petrichor Report — ${task.status === 'done' ? '✅ Completed' : '❌ Failed'}`,
       task.needsReview ? `> 🚨 **NEEDS DIRECT REVIEW:** ${task.reviewReason || 'Technical/escalation issue requiring human review.'}` : '',
       `- **Task:** \`${task.id.slice(0, 8)}\` (${task.title || 'Untitled'})`,
       `- **Agent / Chain:** \`${failoverTrail}\`${durationSec ? ` · **Duration:** ${durationSec}s` : ''}`,
